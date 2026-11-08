@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import ssl
+import time
 import urllib.request
 
 import certifi
@@ -14,6 +15,20 @@ import certifi
 # The packaged macOS app has no system certificate path, so name the bundle.
 SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 USER_AGENT = {'User-Agent': 'crypto-research/1.0'}
+
+
+def fetch_text(url, attempts=4):
+    """Fetch through the same network library as Yahoo, retrying brief failures."""
+    from curl_cffi import requests
+    for attempt in range(1, attempts + 1):
+        try:
+            response = requests.get(url, impersonate='chrome', timeout=30)
+            response.raise_for_status()
+            return response.content.decode('utf-8-sig')
+        except Exception:
+            if attempt == attempts:
+                raise
+            time.sleep(2 ** attempt)
 
 
 def binance_closes(pair, end):
@@ -98,10 +113,7 @@ def main():
             manifest['errors'].append({'asset': coin, 'error': str(exc)})
     try:
         url = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=M2SL'
-        request = urllib.request.Request(url, headers=USER_AGENT)
-        with urllib.request.urlopen(request, timeout=30, context=SSL_CONTEXT) as response:
-            raw = response.read().decode('utf-8-sig')
-        rows = list(csv.DictReader(io.StringIO(raw)))
+        rows = list(csv.DictReader(io.StringIO(fetch_text(url))))
         if not rows or 'M2SL' not in rows[0]:
             raise ValueError('Unexpected FRED response')
         path = out / 'M2.csv'
