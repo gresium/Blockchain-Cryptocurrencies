@@ -38,7 +38,7 @@ def open_file(path):
     if sys.platform == 'win32':
         os.startfile(path)
     else:
-        subprocess.run(['open', str(path)], check=False)
+        subprocess.run(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)], check=False)
 
 
 def logged(function):
@@ -83,6 +83,15 @@ def failure_details(exc):
     return f'{reason}\n\n{log}'.strip()
 
 
+def allow_live_prices(window):
+    """Qt stops a local report from calling CoinGecko unless this is switched on."""
+    if sys.platform.startswith('linux'):
+        with contextlib.suppress(Exception):
+            from qtpy.QtWebEngineWidgets import QWebEngineSettings
+            window.native.profile.settings().setAttribute(
+                QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
+
+
 def load_in_window(window):
     def progress(percent, message):
         window.evaluate_js(f'setProgress({percent},{json.dumps(message)})')
@@ -91,6 +100,7 @@ def load_in_window(window):
     except (Exception, SystemExit) as exc:
         window.evaluate_js(f'showError({json.dumps(failure_details(exc))})')
         return
+    allow_live_prices(window)
     window.load_url(report.as_uri())
 
 
@@ -107,7 +117,7 @@ def run_in_window():
 def run_in_browser():
     """Used only on computers that cannot show the native window."""
     try:
-        open_file(build_report(lambda percent, message: None))
+        open_file(build_report(lambda percent, message: print(f'{percent}%  {message}', flush=True)))
     except (Exception, SystemExit) as exc:
         WORK.mkdir(parents=True, exist_ok=True)
         LOG.write_text(failure_details(exc), encoding='utf-8')
@@ -122,6 +132,8 @@ def check():
         from webview.platforms import winforms  # noqa: F401
     elif sys.platform == 'darwin':
         from webview.platforms import cocoa  # noqa: F401
+    else:
+        from webview.platforms import qt  # noqa: F401
     for name in ('config.json', 'events.csv'):
         (BUNDLE / name).read_text(encoding='utf-8')
 
