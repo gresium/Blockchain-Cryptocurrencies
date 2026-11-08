@@ -1,0 +1,66 @@
+name: Release builds
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            mode: --onefile --console
+            binary: dist/Crypto-Forecasting-App.exe
+            asset: Crypto-Forecasting-App.exe
+          - os: macos-latest
+            mode: --onedir --windowed
+            binary: dist/Crypto-Forecasting-App.app/Contents/MacOS/Crypto-Forecasting-App
+            asset: Crypto-Forecasting-App-macOS.zip
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: Crypto-Forecasting-App
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build
+        run: >
+          python -m PyInstaller --noconfirm ${{ matrix.mode }}
+          --name Crypto-Forecasting-App
+          --add-data "config.json:." --add-data "events.csv:."
+          --collect-all curl_cffi --collect-all yfinance --collect-data certifi
+          app.py
+
+      - name: Check the build
+        run: '"${{ matrix.binary }}" --check'
+
+      - name: Package the macOS app
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/Crypto-Forecasting-App.app "dist/${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: Crypto-Forecasting-App/dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" "dist/${{ matrix.asset }}" --clobber
