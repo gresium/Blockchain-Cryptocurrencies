@@ -56,9 +56,9 @@ A local crypto research and portfolio forecasting tool built entirely in Python.
 - Long-term portfolio forecasting to 2030 based on historical data
 - Enter your own holdings and see profit and loss calculations
 - Time range selectors: 1W, 1M, 1Y, 2Y, 3Y, 2030
-- TradingView-style pure black dark theme
+- Layout style pure black dark theme
 - All major coins sorted by market cap: BTC, ETH, BNB, SOL, XRP, ADA, DOGE, AVAX, DOT, LINK, SHIB, LTC, XLM, TRX, XMR, ZEC, USDT, USDC and more
-- Fully local — no server, no cloud, no login required
+- Fully local — no server, no cloud, no login required, no api keys 
 
 ---
 
