@@ -10,6 +10,7 @@ on:
         default: Crypto-Forecasting-App
 
 # Releases whose tag ends in -legacy build from Crypto-Currencies-Forecasting.
+# Built files are named after the folder they come from.
 permissions:
   contents: write
 
@@ -21,26 +22,28 @@ jobs:
         include:
           - os: windows-latest
             mode: --onefile --windowed
-            binary: dist/Crypto-Forecasting-App.exe
-            asset: Crypto-Forecasting-App.exe
+            binary: dist/$APP.exe
+            suffix: .exe
             window: pywebview
             extra: ''
             wrap: ''
           - os: macos-latest
             mode: --onedir --windowed
-            binary: dist/Crypto-Forecasting-App.app/Contents/MacOS/Crypto-Forecasting-App
-            asset: Crypto-Forecasting-App-Mac.zip
+            binary: dist/$APP.app/Contents/MacOS/$APP
+            suffix: -Mac.zip
             window: pywebview
             extra: ''
             wrap: ''
           - os: ubuntu-latest
             mode: --onedir
-            binary: dist/Crypto-Forecasting-App/Crypto-Forecasting-App
-            asset: Crypto-Forecasting-App-Linux.tar.gz
+            binary: dist/$APP/$APP
+            suffix: -Linux.tar.gz
             window: pywebview[qt]
             extra: --hidden-import webview.platforms.qt
             wrap: xvfb-run -a
     runs-on: ${{ matrix.os }}
+    env:
+      APP: ${{ inputs.folder || (endsWith(github.event.release.tag_name, '-legacy') && 'Crypto-Currencies-Forecasting' || 'Crypto-Forecasting-App') }}
     defaults:
       run:
         shell: bash
@@ -66,7 +69,7 @@ jobs:
       - name: Build
         run: >
           python -m PyInstaller --noconfirm ${{ matrix.mode }}
-          --name Crypto-Forecasting-App
+          --name "$APP"
           --add-data "config.json:." --add-data "events.csv:."
           --collect-all curl_cffi --collect-all yfinance --collect-data certifi
           ${{ matrix.extra }}
@@ -90,16 +93,16 @@ jobs:
 
       - name: Package the macOS app
         if: runner.os == 'macOS'
-        run: ditto -c -k --keepParent dist/Crypto-Forecasting-App.app "dist/${{ matrix.asset }}"
+        run: ditto -c -k --keepParent "dist/$APP.app" "dist/$APP${{ matrix.suffix }}"
 
       - name: Package the Linux app
         if: runner.os == 'Linux'
-        run: tar -czf "dist/${{ matrix.asset }}" -C dist Crypto-Forecasting-App
+        run: tar -czf "dist/$APP${{ matrix.suffix }}" -C dist "$APP"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.asset }}
-          path: ${{ inputs.folder || (endsWith(github.event.release.tag_name, '-legacy') && 'Crypto-Currencies-Forecasting' || 'Crypto-Forecasting-App') }}/dist/${{ matrix.asset }}
+          name: ${{ env.APP }}${{ matrix.suffix }}
+          path: ${{ env.APP }}/dist/${{ env.APP }}${{ matrix.suffix }}
           if-no-files-found: error
 
       - name: Attach to the release
@@ -107,4 +110,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" "dist/${{ matrix.asset }}" --clobber
+        run: gh release upload "$TAG" "dist/$APP${{ matrix.suffix }}" --clobber
