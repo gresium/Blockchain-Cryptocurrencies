@@ -9,6 +9,14 @@ from pathlib import Path
 import urllib.request
 
 
+def market_cap(yf, ticker):
+    # Display-only, so a missing value must not fail the download.
+    try:
+        return yf.Ticker(ticker).info.get('marketCap')
+    except Exception:
+        return None
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', default='config.json')
@@ -25,25 +33,37 @@ def main():
     manifest = {'retrieved_utc': dt.datetime.now(dt.timezone.utc).isoformat(),
                 'requested_start': cfg['start'], 'end_exclusive': end,
                 'files': [], 'errors': [], 'm2_vintage': 'latest revised, not point-in-time'}
+    market = {'coins': {}, 'usd_chf': None, 'usd_chf_date': None}
     for coin in cfg['coins'] + ['GOLD']:
         ticker = 'GLD' if coin == 'GOLD' else cfg.get('coin_tickers',{}).get(coin,coin+'-USD')
         try:
-            df = yf.download(ticker, start=cfg['start'], end=end,
+            # Full history finds the true all-time high; only the study window is saved.
+            df = yf.download(ticker, start='2010-01-01', end=end,
                              auto_adjust=True, progress=False, threads=False,
                              multi_level_index=False, timeout=30)
-            close = df['Close'].dropna()
+            history = df['Close'].dropna()
+            close = history[history.index >= cfg['start']]
             if close.empty:
                 raise ValueError('No daily observations returned')
+            volume = df['Volume'].reindex(close.index) if 'Volume' in df else None
             path = out / (coin + '.csv')
             with path.open('w', newline='', encoding='utf-8') as f:
                 writer = csv.writer(f)
-                writer.writerow(['date', 'close'])
+                writer.writerow(['date', 'close', 'volume'])
                 for date, value in close.items():
-                    writer.writerow([date.date().isoformat(), float(value)])
+                    traded = None if volume is None else float(volume[date])
+                    writer.writerow([date.date().isoformat(), float(value),
+                                     traded if traded and traded == traded else ''])
             manifest['files'].append({'file': path.name, 'ticker': ticker,
                 'source': 'Yahoo Finance through yfinance', 'adjusted': True,
                 'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
                 'rows': len(close)})
+            if coin != 'GOLD':
+                earlier = history[history.index < cfg['start']]
+                market['coins'][coin] = {'ath_close': float(history.max()),
+                    'ath_date': history.idxmax().date().isoformat(),
+                    'peak_before_start': float(earlier.max()) if not earlier.empty else 0.0,
+                    'market_cap': market_cap(yf, ticker)}
         except Exception as exc:
             manifest['errors'].append({'asset': coin, 'error': str(exc)})
     try:
@@ -67,6 +87,14 @@ def main():
             'sha256': hashlib.sha256(path.read_bytes()).hexdigest()})
     except Exception as exc:
         manifest['errors'].append({'asset': 'M2', 'error': str(exc)})
+    try:
+        rate = yf.download('USDCHF=X', period='5d', auto_adjust=True, progress=False,
+                           threads=False, multi_level_index=False, timeout=30)['Close'].dropna()
+        market['usd_chf'] = float(rate.iloc[-1])
+        market['usd_chf_date'] = rate.index[-1].date().isoformat()
+    except Exception as exc:
+        print(f'USD/CHF rate unavailable: {exc}')
+    (out / 'market.json').write_text(json.dumps(market, indent=2), encoding='utf-8')
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2))
     if manifest['errors']:
         print(json.dumps(manifest['errors'], indent=2))

@@ -1,60 +1,206 @@
-"""Self-contained HTML research report, SVG charts, and close-based technicals."""
+"""Self-contained interactive HTML research report and close-based technicals."""
 import csv
 import datetime as dt
 import html
+import json
 import math
 import statistics as st
 from pathlib import Path
 
-COLORS=['#6da8ff','#42d9b3','#ffbf69','#bc9aff','#f483a0','#65d2e6','#e6da79','#a5c999','#d9b7ff','#ef9d74']
+COLORS=['#2962ff','#089981','#f7a600','#b388ff','#f23645','#26c6da','#e6da79','#81c784','#ff80ab','#ff8a65']
+PRICE_STYLES={'close':'#2962ff','ma7':'#f7a600','ma30':'#b388ff','ma200':'#ff80ab','support':'#089981','resistance':'#f23645'}
+HORIZONS=[('1W',7),('1M',30),('1Y',365),('2Y',730),('3Y',1095)]
+TERMS=[
+    ('Support','The lowest daily close of the prior 30 days. A level where price has recently stopped falling; it can break.'),
+    ('Resistance','The highest daily close of the prior 30 days. A level where price has recently stopped rising; it can break.'),
+    ('Moving average (MA7, MA30, MA200)','The average close of the last 7, 30 or 200 days. Shows the short, medium and long-term trend.'),
+    ('RSI','Relative Strength Index over 14 days, from 0 to 100. Above 70 is often called overbought, below 30 oversold.'),
+    ('Volume','The value traded on the day, as reported by Yahoo Finance.'),
+    ('Market cap','Current price multiplied by circulating supply, as reported by Yahoo Finance.'),
+    ('All-time high','The highest daily close in the full available price history. Intraday highs can be higher.'),
+    ('Drawdown','How far the close sits below its all-time high to date.'),
+    ('Volatility','How much daily prices move, measured over 30 days and annualized.'),
+]
+
+CSS=r'''
+:root{--bg:#131722;--panel:#1e222d;--line:#2a2e39;--text:#d1d4dc;--muted:#868993;--blue:#2962ff;--green:#22ab94;--red:#f23645}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Trebuchet MS",Roboto,Ubuntu,sans-serif;margin:0}
+main{max-width:1280px;margin:auto;padding:24px 16px}
+h1{font-size:26px;font-weight:600;margin:0 0 12px;color:#fff}h2{font-size:16px;font-weight:600;margin:0 0 6px;color:#fff}
+p{color:var(--muted);margin:6px 0 12px}.brand{margin:0 0 2px;font-size:12px}
+.notice{background:#2a2412;border:1px solid #4d4118;color:#f7c948;padding:10px 14px;border-radius:4px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:16px;margin:12px 0}
+.selector{display:flex;gap:10px;align-items:center;margin:20px 0 8px;font-weight:600;color:#fff}
+select,input{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:7px 9px;font:inherit;min-width:0}
+select:focus,input:focus,button:focus-visible{outline:1px solid var(--blue);border-color:var(--blue)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--muted);font-weight:500;font-size:12px}th:first-child,td:first-child{text-align:left}
+.terms td{white-space:normal;text-align:left}.terms td:first-child{white-space:nowrap;color:#fff}
+.chart-head{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;margin:8px 0 4px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}.legend i{display:inline-block;width:12px;height:2px;margin-right:5px;vertical-align:middle}
+.ranges{display:flex;gap:2px}.ranges button{background:none;border:0;border-radius:4px;color:var(--muted);cursor:pointer;font:inherit;font-size:12px;padding:4px 9px}
+.ranges button:hover{background:var(--line);color:var(--text)}.ranges button[aria-pressed=true]{background:rgba(41,98,255,.2);color:#6c93ff}
+.plot{position:relative}.plot svg{display:block;width:100%;height:auto}.plot text{fill:var(--muted);font-size:12px}
+.empty{height:220px;display:flex;align-items:center;justify-content:center}
+.tip{position:absolute;top:8px;background:#2a2e39;border:1px solid #434651;border-radius:4px;color:var(--text);font-size:12px;padding:6px 9px;pointer-events:none;white-space:nowrap;z-index:2}
+.tip b{display:block;color:#fff;font-weight:500}
+.pf-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin:12px 0}
+.pf-form label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.btn{background:var(--blue);border:0;border-radius:4px;color:#fff;cursor:pointer;font:inherit;font-weight:600;padding:8px 14px}
+.link{background:none;border:0;color:var(--muted);cursor:pointer;font:inherit;padding:0}.link:hover{color:var(--red)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0}
+.tile{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px}.tile span{display:block;color:var(--muted);font-size:12px}.tile strong{font-size:19px;font-weight:600;color:#fff}.tile small{display:block;color:var(--muted);font-size:12px}
+.tile strong.up,.up{color:var(--green)}.tile strong.down,.down{color:var(--red)}
+.pf-error{color:var(--red);min-height:1.5em;margin:0}
+'''
+
+JS=r'''
+(function(){
+var book=JSON.parse(document.getElementById('report-data').textContent);
+var RANGES=[['1W',7],['1M',30],['1Y',365],['2Y',730],['3Y',1095],['2030',0]];
+var LEFT=12,RIGHT=900,TOP=14,BOTTOM=318,WIDTH=1000,HEIGHT=352,NS='http://www.w3.org/2000/svg';
+function iso(d){return new Date(d*864e5).toISOString().slice(0,10)}
+function price(v){var a=Math.abs(v);return v.toLocaleString('en-US',a>=1000?{maximumFractionDigits:0}:a>=1?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumSignificantDigits:4})}
+function big(v){var a=Math.abs(v);return a>=1e12?(v/1e12).toFixed(2)+'T':a>=1e9?(v/1e9).toFixed(2)+'B':a>=1e6?(v/1e6).toFixed(2)+'M':a>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0)}
+function label(v,f){return f==='pct'?(v*100).toFixed(1)+'%':f==='usd'?'$'+price(v):f==='big'?big(v):price(v)}
+function el(name,attrs,parent){var n=document.createElementNS(NS,name);for(var k in attrs)n.setAttribute(k,attrs[k]);if(parent)parent.appendChild(n);return n}
+function text(parent,x,y,value,anchor,fill){var t=el('text',{x:x,y:y,'text-anchor':anchor||'start'},parent);if(fill)t.style.fill=fill;t.textContent=value;return t}
+function visible(spec,days){
+  var all=spec.series.reduce(function(m,s){return m.concat([s.points[0][0],s.points[s.points.length-1][0]])},[]);
+  var low=Math.min.apply(null,all),high=Math.max.apply(null,all),start,end;
+  if(spec.mode==='forward'){start=spec.origin;end=days?spec.origin+days:high}
+  else if(days){end=spec.origin;start=end-days}else{start=low;end=high}
+  return spec.series.map(function(s){
+    var pts=s.points.filter(function(p){return p[0]>=start&&p[0]<=end});
+    if(spec.rebase&&pts.length){var base=pts[0][1];pts=pts.map(function(p){return [p[0],p[1]/base*100]})}
+    return {s:s,pts:pts}
+  }).filter(function(v){return v.pts.length})
+}
+function draw(plot,spec,days){
+  plot.textContent='';
+  var view=visible(spec,days),stamps=[],values=[];
+  view.forEach(function(v){v.pts.forEach(function(p){stamps.push(p[0]);values.push(p[1])})});
+  var first=Math.min.apply(null,stamps),last=Math.max.apply(null,stamps);
+  if(!view.length||first===last){var e=document.createElement('p');e.className='empty';e.textContent='No data points in this time range.';plot.appendChild(e);return}
+  (spec.levels||[]).forEach(function(l){values.push(l[0])});
+  var low=Math.min.apply(null,values),high=Math.max.apply(null,values);
+  if(view.some(function(v){return v.s.bar}))low=0;
+  var pad=(high-low||Math.abs(high)||1)*.08;high+=pad;if(low!==0)low-=pad;
+  function X(d){return LEFT+(RIGHT-LEFT)*(d-first)/(last-first)}
+  function Y(v){return BOTTOM-(v-low)/(high-low)*(BOTTOM-TOP)}
+  var svg=el('svg',{viewBox:'0 0 '+WIDTH+' '+HEIGHT,role:'img'},plot),i;
+  for(i=0;i<5;i++){var v=low+(high-low)*i/4;el('path',{d:'M'+LEFT+' '+Y(v)+'H'+RIGHT,stroke:'#2a2e39'},svg);text(svg,RIGHT+8,Y(v)+4,label(v,spec.fmt))}
+  for(i=0;i<6;i++){var d=Math.round(first+(last-first)*i/5);el('path',{d:'M'+X(d)+' '+TOP+'V'+BOTTOM,stroke:'#2a2e39'},svg);text(svg,X(d),BOTTOM+20,iso(d),i===0?'start':i===5?'end':'middle')}
+  (spec.levels||[]).forEach(function(l){el('path',{d:'M'+LEFT+' '+Y(l[0])+'H'+RIGHT,stroke:'#868993','stroke-dasharray':'4 4'},svg);text(svg,LEFT+6,Y(l[0])-5,l[1])});
+  view.forEach(function(v){
+    if(v.s.bar){var w=Math.max(1,(RIGHT-LEFT)/v.pts.length*.7);v.pts.forEach(function(p){el('rect',{x:X(p[0])-w/2,y:Y(p[1]),width:w,height:Math.max(0,BOTTOM-Y(p[1])),fill:v.s.color,opacity:.75},svg)});return}
+    var a={fill:'none',stroke:v.s.color,'stroke-width':v.s.dash?1.3:1.7,'stroke-linejoin':'round',points:v.pts.map(function(p){return X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)}).join(' ')};
+    if(v.s.dash)a['stroke-dasharray']='5 4';el('polyline',a,svg)
+  });
+  var head=view[0],tail=head.pts[head.pts.length-1],tagY=Y(tail[1]);
+  el('rect',{x:RIGHT+2,y:tagY-10,width:92,height:20,rx:2,fill:head.s.color},svg);text(svg,RIGHT+8,tagY+4,label(tail[1],spec.fmt),'start','#fff');
+  var cross=el('path',{stroke:'#787b86','stroke-dasharray':'3 3',visibility:'hidden'},svg),tip=document.createElement('div');
+  tip.className='tip';tip.hidden=true;plot.appendChild(tip);
+  svg.addEventListener('mousemove',function(ev){
+    var box=svg.getBoundingClientRect(),px=(ev.clientX-box.left)*WIDTH/box.width;
+    if(px<LEFT||px>RIGHT){cross.setAttribute('visibility','hidden');tip.hidden=true;return}
+    var day=first+(px-LEFT)/(RIGHT-LEFT)*(last-first);
+    function near(pts){return pts.reduce(function(b,p){return Math.abs(p[0]-day)<Math.abs(b[0]-day)?p:b})}
+    var anchor=near(view.reduce(function(b,v){return v.pts.length>b.length?v.pts:b},[]));
+    cross.setAttribute('d','M'+X(anchor[0])+' '+TOP+'V'+BOTTOM);cross.setAttribute('visibility','visible');
+    tip.textContent='';var title=document.createElement('b');title.textContent=iso(anchor[0]);tip.appendChild(title);
+    view.forEach(function(v){var p=near(v.pts);if(Math.abs(p[0]-anchor[0])>Math.max(7,(last-first)/40))return;var row=document.createElement('div');row.textContent=v.s.name+': '+label(p[1],spec.fmt);row.style.color=v.s.color==='#2962ff'?'#6c93ff':v.s.color;tip.appendChild(row)});
+    tip.hidden=false;var left=(ev.clientX-box.left)+14;if(left+tip.offsetWidth>box.width)left=ev.clientX-box.left-tip.offsetWidth-14;tip.style.left=left+'px'
+  });
+  svg.addEventListener('mouseleave',function(){cross.setAttribute('visibility','hidden');tip.hidden=true})
+}
+function setup(box){
+  var spec=book.charts[+box.dataset.chart],head=document.createElement('div'),legend=document.createElement('div'),bar=document.createElement('div'),plot=document.createElement('div');
+  head.className='chart-head';legend.className='legend';bar.className='ranges';plot.className='plot';bar.setAttribute('role','group');bar.setAttribute('aria-label','Time range');
+  spec.series.forEach(function(s){var item=document.createElement('span'),mark=document.createElement('i');mark.style.background=s.color;item.appendChild(mark);item.appendChild(document.createTextNode(s.name));legend.appendChild(item)});
+  RANGES.forEach(function(r){var b=document.createElement('button');b.type='button';b.textContent=r[0];b.setAttribute('aria-pressed',r[0]==='1Y');
+    b.addEventListener('click',function(){bar.querySelectorAll('button').forEach(function(o){o.setAttribute('aria-pressed',o===b)});draw(plot,spec,r[1])});bar.appendChild(b)});
+  head.appendChild(legend);head.appendChild(bar);box.appendChild(head);box.appendChild(plot);box.dataset.ready='1';draw(plot,spec,365)
+}
+function init(){document.querySelectorAll('.chart:not([data-ready])').forEach(function(box){if(!box.closest('[hidden]'))setup(box)})}
+document.getElementById('coin').addEventListener('change',function(){var c=this.value;document.querySelectorAll('.coin').forEach(function(s){s.hidden=s.dataset.coin!==c});init()});
+init();
+
+var pf=book.portfolio,KEY='crypto-report-positions-v1',positions=[],$=function(id){return document.getElementById(id)};
+function money(v,cur){return v===null?'n/a':(v<0?'-':'')+(cur==='CHF'?'CHF ':'$')+price(Math.abs(v))}
+function signed(v,cur){return v===null?'n/a':(v>0?'+':'')+money(v,cur)}
+function chf(v){return pf.usdChf?v*pf.usdChf:null}
+function tone(v){return v>0?'up':v<0?'down':''}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(positions))}catch(e){}}
+function valid(p){return p&&pf.prices[p.coin]&&p.amount>0&&p.buy>0&&(p.cur==='USD'||(p.cur==='CHF'&&pf.usdChf))}
+try{positions=(JSON.parse(localStorage.getItem(KEY))||[]).filter(valid)}catch(e){positions=[]}
+function cell(tr,value,cls){var td=document.createElement('td');td.textContent=value;if(cls)td.className=cls;tr.appendChild(td);return td}
+function tile(parent,name,value,cls,sub){var t=document.createElement('div'),a=document.createElement('span'),b=document.createElement('strong');t.className='tile';a.textContent=name;b.textContent=value;if(cls)b.className=cls;t.appendChild(a);t.appendChild(b);if(sub){var s=document.createElement('small');s.textContent=sub;t.appendChild(s)}parent.appendChild(t)}
+function render(){
+  var body=$('pf-body'),tiles=$('pf-tiles'),totalValue=0,totalCost=0;body.textContent='';tiles.textContent='';$('pf-result').hidden=!positions.length;
+  positions.forEach(function(p,i){
+    var now=pf.prices[p.coin],value=p.amount*now,cost=p.amount*(p.cur==='CHF'?p.buy/pf.usdChf:p.buy),gain=value-cost,pct=gain/cost,tr=document.createElement('tr'),c=tone(gain);
+    totalValue+=value;totalCost+=cost;cell(tr,p.coin);cell(tr,p.amount.toLocaleString('en-US',{maximumFractionDigits:8}));cell(tr,money(p.buy,p.cur));cell(tr,money(now,'USD'));cell(tr,money(value,'USD'));cell(tr,money(chf(value),'CHF'));
+    cell(tr,signed(gain,'USD'),c);cell(tr,signed(chf(gain),'CHF'),c);cell(tr,(pct>0?'+':'')+(pct*100).toFixed(2)+'%',c);
+    var act=cell(tr,''),rm=document.createElement('button');rm.type='button';rm.className='link';rm.textContent='Remove';rm.setAttribute('aria-label','Remove '+p.coin+' position');rm.addEventListener('click',function(){positions.splice(i,1);save();render()});act.appendChild(rm);body.appendChild(tr)
+  });
+  if(positions.length){var gain=totalValue-totalCost,c=tone(gain),pct=gain/totalCost;
+    tile(tiles,'Current value',money(totalValue,'USD'),'',money(chf(totalValue),'CHF'));
+    tile(tiles,'Total cost',money(totalCost,'USD'),'',money(chf(totalCost),'CHF'));
+    tile(tiles,'Unrealised gain/loss',signed(gain,'USD'),c,signed(chf(gain),'CHF'));
+    tile(tiles,'Profit/loss',(pct>0?'+':'')+(pct*100).toFixed(2)+'%',c,'of total cost')}
+}
+$('pf-form').addEventListener('submit',function(ev){
+  ev.preventDefault();var p={coin:$('pf-coin').value,amount:parseFloat($('pf-amount').value),buy:parseFloat($('pf-buy').value),cur:$('pf-cur').value};
+  if(!valid(p)){$('pf-error').textContent='Enter an amount and an average buy price greater than zero.';return}
+  $('pf-error').textContent='';positions.push(p);save();render();$('pf-amount').value='';$('pf-buy').value='';$('pf-amount').focus()
+});
+render();
+})();
+'''
 
 
 def esc(value):
     return html.escape(str(value),quote=True)
 
 
-def svg(series, percent=False):
-    # Each series is (name, [(ISO date, finite number), ...]). Dates share a real axis.
-    series=[(n,points) for n,points in series if points]
-    if not series:
-        return '<p>No observations for this chart.</p>'
-    dates=sorted({d for _,points in series for d,v in points})
-    start,end=dt.date.fromisoformat(dates[0]),dt.date.fromisoformat(dates[-1])
-    values=[v for _,points in series for d,v in points]
-    low,high=min(values),max(values)
-    pad=(high-low or max(abs(high),1))*.08
-    low-=pad; high+=pad
-    def x(date):
-        return 85+870*(dt.date.fromisoformat(date)-start).days/max(1,(end-start).days)
-    def y(value):
-        return 285-(value-low)/(high-low)*245
-    parts=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 370" role="img">']
-    for i in range(5):
-        value=low+(high-low)*i/4
-        label=f'{value:.1%}' if percent else f'{value:,.3g}'
-        parts.append(f'<path d="M85 {y(value):.2f} H955" stroke="#293950"/>')
-        parts.append(f'<text x="74" y="{y(value)+4:.2f}" text-anchor="end">{label}</text>')
-    for i,(name,points) in enumerate(series):
-        color=COLORS[i%len(COLORS)]
-        coords=' '.join(f'{x(d):.2f},{y(v):.2f}' for d,v in points)
-        parts.append(f'<polyline fill="none" stroke="{color}" stroke-width="1.8" points="{coords}"/>')
-        parts.append(f'<text x="{85+(i%4)*220}" y="{326+(i//4)*18}" fill="{color}">{esc(name)}</text>')
-    parts += [f'<text x="85" y="307">{start}</text>',
-              f'<text x="955" y="307" text-anchor="end">{end}</text>','</svg>']
-    return ''.join(parts)
+def day_number(value):
+    return (dt.date.fromisoformat(str(value))-dt.date(1970,1,1)).days
 
 
-def technicals(prices):
+def money(value):
+    if value is None:
+        return 'n/a'
+    size=abs(value)
+    return f'${value:,.0f}' if size>=1000 else f'${value:,.2f}' if size>=1 else f'${value:.4g}'
+
+
+def big_money(value):
+    if not value:
+        return 'n/a'
+    for limit,suffix in ((1e12,'T'),(1e9,'B'),(1e6,'M'),(1e3,'K')):
+        if value>=limit:
+            return f'${value/limit:.2f}{suffix}'
+    return f'${value:,.0f}'
+
+
+def technicals(prices,peak=0):
+    # peak carries the highest close from before the first date of prices.
     dates=list(prices)
     values=list(prices.values())
-    peak=0
     avg_gain=avg_loss=None
     output=[]
+    def average(i,date,days):
+        return st.mean(values[i-days+1:i+1]) if i>=days-1 and (date-dates[i-days+1]).days==days-1 else None
     for i,(date,close) in enumerate(zip(dates,values)):
         peak=max(peak,close)
         contiguous= i>=200 and (date-dates[i-200]).days==200
-        sma50=st.mean(values[i-49:i+1]) if i>=49 and (date-dates[i-49]).days==49 else None
-        sma200=st.mean(values[i-199:i+1]) if i>=199 and (date-dates[i-199]).days==199 else None
+        sma7=average(i,date,7)
+        sma30=average(i,date,30)
+        sma50=average(i,date,50)
+        sma200=average(i,date,200)
         prior=values[i-30:i] if i>=30 and (date-dates[i-30]).days==30 else []
         ret=math.log(close/values[i-1]) if i and (date-dates[i-1]).days==1 else None
         if ret is None:
@@ -78,7 +224,7 @@ def technicals(prices):
         if sma50 is not None and sma200 is not None:
             trend='bullish_alignment' if close>sma50>sma200 else (
                   'bearish_alignment' if close<sma50<sma200 else 'mixed_alignment')
-        output.append({'date':str(date),'close':close,'sma50':sma50,'sma200':sma200,
+        output.append({'date':str(date),'close':close,'sma7':sma7,'sma30':sma30,'sma50':sma50,'sma200':sma200,
             'prior_30_close_support':support,'prior_30_close_resistance':resistance,
             'drawdown':close/peak-1,'annualized_volatility_30d':vol,'rsi14_wilder':rsi,
             'trend_label':trend,
@@ -87,8 +233,8 @@ def technicals(prices):
     return output
 
 
-def table(headers,rows):
-    return '<div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(h)+'</th>' for h in headers)+\
+def table(headers,rows,css=''):
+    return f'<div class="scroll"><table class="{css}"><thead><tr>'+''.join('<th>'+esc(h)+'</th>' for h in headers)+\
         '</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+esc(v)+'</td>' for v in row)+'</tr>' for row in rows)+'</tbody></table></div>'
 
 
@@ -96,16 +242,134 @@ def panel(title,body,note=''):
     return '<section class="panel"><h2>'+esc(title)+'</h2>'+('<p>'+esc(note)+'</p>' if note else '')+body+'</section>'
 
 
-def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthetic=False,coin_yearends=None,portfolio_label='Randomized example positions'):
+def portfolio_form(coin_names,usd_chf,as_of):
+    options=''.join(f'<option>{esc(c)}</option>' for c in coin_names)
+    chf_option='<option>CHF</option>' if usd_chf else ''
+    rate=f' 1 USD = {usd_chf:.4f} CHF.' if usd_chf else ' The CHF rate could not be downloaded, so CHF values are unavailable.'
+    return '<section class="panel" id="portfolio"><h2>My portfolio</h2>'\
+        f'<p>Valued at the daily close of {esc(as_of)}, not a live price.{esc(rate)} Your positions stay in this browser and are never uploaded.</p>'\
+        '<form class="pf-form" id="pf-form" novalidate>'\
+        f'<label>Coin<select id="pf-coin">{options}</select></label>'\
+        '<label>Amount held<input id="pf-amount" type="number" min="0" step="any" inputmode="decimal" placeholder="0.5"></label>'\
+        '<label>Average buy price<input id="pf-buy" type="number" min="0" step="any" inputmode="decimal" placeholder="40000"></label>'\
+        f'<label>Buy price currency<select id="pf-cur"><option>USD</option>{chf_option}</select></label>'\
+        '<button class="btn" type="submit">Add position</button></form><p class="pf-error" id="pf-error" role="alert"></p>'\
+        '<div id="pf-result" hidden><div class="tiles" id="pf-tiles"></div><div class="scroll"><table><thead><tr>'+\
+        ''.join('<th>'+esc(h)+'</th>' for h in ['Coin','Amount held','Average buy price','Current price','Current value (USD)','Current value (CHF)',
+                                                 'Unrealised gain/loss (USD)','Unrealised gain/loss (CHF)','Profit/loss %',''])+\
+        '</tr></thead><tbody id="pf-body"></tbody></table></div></div></section>'
+
+
+def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthetic=False,coin_yearends=None,portfolio_label='Randomized example positions',market=None,volumes=None,coin_forecasts=None):
     out=Path(out)
+    market=market or {}
+    volumes=volumes or {}
+    coin_forecasts=coin_forecasts or {}
+    market_coins=market.get('coins',{})
+    usd_chf=market.get('usd_chf')
     coin_names=sorted(prices)
     common=sorted(set.intersection(*(set(p) for p in prices.values())))
     if not common:
         raise ValueError('No common dates for chart comparison')
-    # Fair rebasing: same first/last common observations across all assets.
-    normalized=[(c,[(str(d),prices[c][d]/prices[c][common[0]]*100) for d in common]) for c in coin_names]
-    body=panel('Relative price performance — common period',svg(normalized),
-        'Every coin starts at 100 on the same date. Fixed present-day asset selection creates survivorship bias.')
+    specs=[]
+
+    def chart(series,fmt='num',mode='history',rebase=False,levels=None,origin=None):
+        # Each series is (name, [(ISO date, finite number), ...], optional style).
+        clean=[]
+        for index,item in enumerate(series):
+            style=item[2] if len(item)>2 else {}
+            points=[[day_number(d),float(f'{v:.6g}')] for d,v in item[1] if v is not None and math.isfinite(v)]
+            if points:
+                clean.append({'name':item[0],'points':points,'color':style.get('color',COLORS[index%len(COLORS)]),
+                              'dash':style.get('dash',False),'bar':style.get('bar',False),'future':style.get('future',False)})
+        if not clean:
+            return '<p>No observations for this chart.</p>'
+        start=day_number(origin) if origin else max(s['points'][-1][0] for s in clean if not s['future'])
+        specs.append({'series':clean,'fmt':fmt,'mode':mode,'rebase':rebase,'levels':levels or [],'origin':start})
+        return f'<div class="chart" data-chart="{len(specs)-1}"></div>'
+
+    latest_close={c:p[max(p)] for c,p in prices.items()}
+    as_of=str(common[-1])
+    body=portfolio_form(coin_names,usd_chf,as_of)
+
+    def by_horizon(coin):
+        rows={row['day']:row for row in coin_forecasts.get(coin,[])}
+        chosen=[(label,rows[day]) for label,day in HORIZONS if day in rows]
+        if rows:
+            chosen.append(('2030',rows[max(rows)]))
+        return chosen
+
+    if coin_forecasts:
+        labels=[label for label,_ in by_horizon(coin_names[0])]
+        rows=[]
+        for coin in coin_names:
+            now=latest_close[coin]
+            rows.append([coin,money(now)]+[f'{money(row["median"])} ({row["median"]/now-1:+.0%})' for _,row in by_horizon(coin)])
+        body+=panel('Forecast — predicted price by time range',table(['Coin','Current price']+labels,rows),
+            'Median of 200 scenarios that replay blocks of historical daily returns, shown with the change from the current price. Based on past behaviour, so strong past years pull these numbers up. It is not a reliable price target or financial advice.')
+    body+='<label class="selector">Inspect coin <select id="coin">'+''.join(f'<option>{esc(c)}</option>' for c in coin_names)+'</select></label>'
+    for index,(coin,p) in enumerate(sorted(prices.items())):
+        info=market_coins.get(coin,{})
+        data=technicals(p,info.get('peak_before_start',0))
+        with (out/(coin+'_technicals.csv')).open('w',newline='',encoding='utf-8') as f:
+            writer=csv.DictWriter(f,fieldnames=list(data[0]));writer.writeheader();writer.writerows(data)
+        body+=f'<div class="coin" data-coin="{esc(coin)}"'+(' hidden' if index else '')+'>'
+        latest=data[-1]
+        def stat(field,fmt=money):
+            return 'n/a' if latest[field] is None else fmt(latest[field])
+        volume_points=volumes.get(coin,{})
+        ath=info.get('ath_close') or max(p.values())
+        ath_date=info.get('ath_date') or str(max(p,key=p.get))
+        rsi='n/a' if latest['rsi14_wilder'] is None else f'{latest["rsi14_wilder"]:.1f}'
+        percent=lambda value:f'{value:.1%}'
+        body+=panel(coin+' — technical snapshot',table(['Term','Value'],[
+            ['As of',latest['date']],['Close',money(latest['close'])],
+            ['Support (30-day low)',stat('prior_30_close_support')],['Resistance (30-day high)',stat('prior_30_close_resistance')],
+            ['MA7',stat('sma7')],['MA30',stat('sma30')],['MA200',stat('sma200')],['RSI (14)',rsi],
+            ['Volume',big_money(volume_points.get(max(p))) if volume_points else 'n/a'],['Market cap',big_money(info.get('market_cap'))],
+            ['All-time high (daily close)',f'{money(ath)} on {ath_date}'],['Drawdown from all-time high',stat('drawdown',percent)],
+            ['Volatility (30-day, annualized)',stat('annualized_volatility_30d',percent)],
+            ['Trend heuristic',latest['trend_label']],['Prior 30-close range',latest['range_status']]]),
+            'Heuristic labels describe the chart; they are not validated buy/sell recommendations.')
+        fields=[('close','Close','close'),('sma7','MA7','ma7'),('sma30','MA30','ma30'),('sma200','MA200','ma200'),
+                ('prior_30_close_support','Support','support'),('prior_30_close_resistance','Resistance','resistance')]
+        series=[(label,[(row['date'],row[field]) for row in data],{'color':PRICE_STYLES[key]}) for field,label,key in fields]
+        forecast=coin_forecasts.get(coin,[])
+        if forecast:
+            anchor=(latest['date'],latest['close'])
+            for label,field,color in [('Forecast median','median','#d1d4dc'),('Forecast P95','p95','#22ab94'),('Forecast P05','p05','#f23645')]:
+                series.append((label,[anchor]+[(row['date'],row[field]) for row in forecast],{'color':color,'dash':True,'future':True}))
+        body+=panel(coin+' — price, moving averages, support and resistance',chart(series,'usd'),
+            'Support and resistance are prior 30 daily close extremes, excluding today. They are not guaranteed reversal levels. The 2030 view adds the forecast range.')
+        if volume_points:
+            body+=panel(coin+' — volume',chart([('Volume',[(str(d),v) for d,v in sorted(volume_points.items())],{'bar':True,'color':'#2962ff'})],'big'))
+        for title,field,fmt,note,levels in [
+            ('Drawdown from all-time high','drawdown','pct','Distance of each close below the all-time high to date.',None),
+            ('Volatility (30-day, annualized)','annualized_volatility_30d','pct','Volatility uses a 365-day crypto annualization.',None),
+            ('RSI (14)','rsi14_wilder','num','RSI can remain extreme during a trend.',[[70,'Overbought 70'],[30,'Oversold 30']])]:
+            body+=panel(coin+' — '+title,chart([(title,[(row['date'],row[field]) for row in data])],fmt,levels=levels),note)
+        for label,results in backtests[coin].items():
+            body+=panel(coin+' — '+label+' holdout returns',chart([
+                ('Actual',[(row['date'],row['actual_return']) for row in results]),
+                ('Model',[(row['date'],row['model_return']) for row in results])],'pct'),
+                'Log returns, not prices. Errors are evaluated only on chronological held-out observations.')
+            errors=[(row['date'],row['model_return']-row['actual_return']) for row in results]
+            body+=panel(coin+' — prediction error',chart([('Predicted minus actual log return',errors)],'pct'))
+        if forecast:
+            now=latest['close']
+            body+=panel(coin+' — forecast by time range',table(['Time range','Date','Low (P05)','Forecast (median)','High (P95)','Change vs current'],[
+                [label,row['date'],money(row['p05']),money(row['median']),money(row['p95']),f'{row["median"]/now-1:+.1%}'] for label,row in by_horizon(coin)]),
+                'P05 to P95 is the range of the middle 90% of historical-resampling scenarios, not a calibrated confidence interval.')
+            start=(latest['date'],now)
+            body+=panel(coin+' — forecast price range',chart([
+                ('Forecast median',[start]+[(r['date'],r['median']) for r in forecast],{'color':'#d1d4dc'}),
+                ('Forecast P95',[start]+[(r['date'],r['p95']) for r in forecast],{'color':'#22ab94','dash':True}),
+                ('Forecast P05',[start]+[(r['date'],r['p05']) for r in forecast],{'color':'#f23645','dash':True})],'usd',mode='forward',origin=latest['date']),
+                'Time range buttons look forward from the latest close.')
+        body+='</div>'
+    normalized=[(c,[(str(d),prices[c][d]) for d in common]) for c in coin_names]
+    body+=panel('Relative price performance',chart(normalized,'num',rebase=True),
+        'Every coin starts at 100 on the first day of the selected range. Fixed present-day asset selection creates survivorship bias.')
     rows=[]
     daily_returns={c:{d:math.log(v/p[d-dt.timedelta(days=1)]) for d,v in p.items()
                       if d-dt.timedelta(days=1) in p} for c,p in prices.items()}
@@ -120,60 +384,27 @@ def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthe
         rows.append([a]+values)
     body+=panel('Daily log-return correlations',table(['Coin']+coin_names,rows),
         'Pairwise overlapping dates; different cells can use different periods. Co-movement is not guaranteed diversification.')
-    body+='<label class="selector">Inspect coin <select id="coin">'+''.join(f'<option>{esc(c)}</option>' for c in coin_names)+'</select></label>'
-    for index,(coin,p) in enumerate(sorted(prices.items())):
-        data=technicals(p)
-        with (out/(coin+'_technicals.csv')).open('w',newline='',encoding='utf-8') as f:
-            writer=csv.DictWriter(f,fieldnames=list(data[0]));writer.writeheader();writer.writerows(data)
-        body+=f'<div class="coin" data-coin="{esc(coin)}"'+(' hidden' if index else '')+'>'
-        latest=data[-1]
-        body+=panel(coin+' — technical snapshot',table(['Field','Value'],[
-            ['As of',latest['date']],['Close (USD)',f'{latest["close"]:,.4f}'],
-            ['Trend heuristic',latest['trend_label']],['Prior 30-close range',latest['range_status']],
-            ['RSI 14 (Wilder)','n/a' if latest['rsi14_wilder'] is None else f'{latest["rsi14_wilder"]:.1f}']]),
-            'Heuristic labels describe the chart; they are not validated buy/sell recommendations.')
-        fields=['close','sma50','sma200','prior_30_close_support','prior_30_close_resistance']
-        labels=['Close USD','SMA 50','SMA 200','Prior 30-close low','Prior 30-close high']
-        series=[(label,[(row['date'],row[field]) for row in data[-365:] if row[field] is not None]) for field,label in zip(fields,labels)]
-        body+=panel(coin+' — price, moving averages, reference zones',svg(series),
-            'Support/resistance here are prior 30 daily close extremes, excluding today. They are not OHLC swing points or guaranteed reversal levels.')
-        for title,field,percent in [('Drawdown from observed peak','drawdown',True),
-                                    ('30-day annualized realized volatility','annualized_volatility_30d',True),
-                                    ('RSI 14 — Wilder smoothing','rsi14_wilder',False)]:
-            body+=panel(coin+' — '+title,svg([(title,[(row['date'],row[field]) for row in data if row[field] is not None])],percent),
-                'Close-based diagnostics. Volatility uses a 365-day crypto annualization; RSI can remain extreme during a trend.')
-        for label,results in backtests[coin].items():
-            body+=panel(coin+' — '+label+' holdout returns',svg([
-                ('Actual',[(row['date'],row['actual_return']) for row in results]),
-                ('Model',[(row['date'],row['model_return']) for row in results])],True),
-                'Log returns, not prices. Errors are evaluated only on chronological held-out observations.')
-            errors=[(row['date'],row['model_return']-row['actual_return']) for row in results]
-            body+=panel(coin+' — prediction error',svg([('Predicted minus actual log return',errors)],True))
-        annual=[row for row in (coin_yearends or []) if row['coin']==coin]
-        if annual:
-            body+=panel(coin+' — year-end price scenarios through 2030',svg([
-                (label,[(row['date'],row[field]) for row in annual]) for label,field in [
-                    ('P05 USD','price_p05_usd'),('Median USD','price_median_usd'),('P95 USD','price_p95_usd')]]),
-                'Historical resampling scenarios, not reliable price targets. Lines between year-end points are visual guides, not daily estimates.')
-        body+='</div>'
     body+=panel('Historical forecasting scores',table(['Coin','Feature set','Model','N','Return MAE','Return RMSE'],[
         [row['coin'],row['features'],row['model'],row['n'],f'{row["return_mae"]:.5f}',f'{row["return_rmse"]:.5f}'] for row in metrics]),
         'Compare each model with zero-return persistence and historical mean. No trading returns are inferred.')
     # Macro series each get a separate scale rather than misleading dual axes.
-    body+=panel('Gold proxy — GLD adjusted ETF close',svg([('GLD adjusted USD',[(str(d),v) for d,v in gold.items()])]),
+    body+=panel('Gold proxy — GLD adjusted ETF close',chart([('GLD adjusted USD',[(str(d),v) for d,v in gold.items()])],'usd'),
         'ETF proxy, not physical spot gold. Weekends and market hours differ from crypto.')
-    body+=panel('US M2 money supply',svg([('M2SL billions USD',[(str(d),v) for d,v in m2.items() if common[0]<=d<=common[-1]])]),
+    body+=panel('US M2 money supply',chart([('M2SL billions USD',[(str(d),v) for d,v in m2.items() if common[0]<=d<=common[-1]])],'num'),
         'Monthly, seasonally adjusted, latest revised observations. Not global M2 or proof of causation. See macro_correlations.csv for growth-rate comparisons.')
-    for title,scenario in [('One-year historical scenarios',paths),('Long-term historical scenarios through 2030',long_paths)]:
-        body+=panel(title,svg([(field,[(row['date'],row[field]) for row in scenario]) for field in ['p05','median','p95']]),
-            'USD portfolio value. Marginal percentiles from joint block resampling, not calibrated prediction intervals. No future crisis, gold or money-supply path is known.')
+    start=long_paths[0]['date']
+    body+=panel('Example portfolio scenarios through 2030',chart([
+        (label,[(row['date'],row[field]) for row in long_paths],style) for label,field,style in [
+            ('Median','median',{'color':'#d1d4dc'}),('P95','p95',{'color':'#22ab94','dash':True}),('P05','p05',{'color':'#f23645','dash':True})]],'usd',mode='forward',origin=start),
+        'USD portfolio value looking forward from the latest close. Marginal percentiles from joint block resampling, not calibrated prediction intervals. No future crisis, gold or money-supply path is known.')
     body+=panel(portfolio_label,table(['Coin','Weight','USD value at valuation','Units'],[
         [c,f'{v["weight"]:.2%}',f'{v["allocation_usd"]:,.2f}',f'{v["units"]:.6f}'] for c,v in sorted(holdings.items())]),
         'Positions are valued at the common historical input close, not guaranteed live executable prices. Weights are descriptive, not recommended allocations.')
+    body+=panel('Terminology',table(['Term','Meaning'],TERMS,'terms'))
     note='SYNTHETIC TEST PREVIEW — no real historical performance' if synthetic else 'Research output — inspect provenance and data quality before interpretation'
-    doc='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crypto Research Charts</title><style>'+\
-        '*{box-sizing:border-box}body{background:#0b1323;color:#e9f2ff;font:15px/1.65 system-ui;margin:0}main{max-width:1300px;margin:auto;padding:36px 24px}h1{font-size:36px}h2{font-size:21px;margin-top:0}p{color:#afc0dc}.panel{background:#132039;border:1px solid #293950;border-radius:14px;padding:24px;margin:22px 0}.notice{background:#332b19;color:#ffdc9a;padding:18px;border-radius:10px}svg{width:100%;height:auto}svg text{font:12px system-ui;fill:#aac0dd}svg text[fill]{fill:revert-layer}.scroll{overflow:auto}table{border-collapse:collapse;width:100%}th,td{padding:10px;border-bottom:1px solid #293950;text-align:left;white-space:nowrap}th{color:#aac0dd}.selector{display:block;position:sticky;top:0;background:#0b1323;padding:15px;z-index:2}select{font:inherit;padding:8px;background:#132039;color:white;margin-left:15px}a{color:#6da8ff}[hidden]{display:none!important}'+\
-        '</style><main><p>gresium / crypto portfolio research</p><h1>Market Structure &amp; Portfolio Scenarios</h1><div class="notice">'+esc(note)+\
-        '</div><p>Dates reflect input files. Technical indicators summarize past closes; future paths are conditional historical-resampling scenarios. Read TRADING_GLOSSARY.md for terminology.</p>'+body+\
-        '</main><script>document.getElementById("coin").addEventListener("change",function(){document.querySelectorAll(".coin").forEach(s=>s.hidden=s.dataset.coin!==this.value)});</script></html>'
+    payload=json.dumps({'charts':specs,'portfolio':{'prices':latest_close,'usdChf':usd_chf}},separators=(',',':')).replace('<','\\u003c')
+    doc='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crypto Research Charts</title><style>'+CSS+\
+        '</style><main><p class="brand">gresium / crypto portfolio research</p><h1>Market Structure &amp; Portfolio Scenarios</h1><div class="notice">'+esc(note)+\
+        '</div><p>Dates reflect input files. Technical indicators summarize past closes; future paths are conditional historical-resampling scenarios.</p>'+body+\
+        '</main><script type="application/json" id="report-data">'+payload+'</script><script>'+JS+'</script></html>'
     (out/'report.html').write_text(doc,encoding='utf-8')

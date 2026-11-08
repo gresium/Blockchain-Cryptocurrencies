@@ -57,6 +57,13 @@ def read_series(path, field='close'):
     return dict(sorted(result.items()))
 
 
+def read_volumes(path):
+    # Volume is display-only, so older data files without it remain valid.
+    with Path(path).open(encoding='utf-8-sig', newline='') as f:
+        return {dt.date.fromisoformat(row['date']): float(row['volume'])
+                for row in csv.DictReader(f) if row.get('volume')}
+
+
 def write_csv(path, rows):
     if not rows:
         return
@@ -267,7 +274,7 @@ def percentile(values,q):
     return values[lo]+(values[hi]-values[lo])*(index-lo)
 
 
-def scenarios(prices,date,holdings,cfg,coin_summaries=False):
+def scenarios(prices,date,holdings,cfg,coin_summaries=False,coin_days=None):
     # Joint date sampling preserves cross-coin co-movement; contiguous blocks
     # preserve some short-run dependence. Not a learned 1-year price forecast.
     coins=sorted(prices)
@@ -281,6 +288,8 @@ def scenarios(prices,date,holdings,cfg,coin_summaries=False):
     rng=random.Random(cfg['scenario_seed'])
     distributions=[[] for _ in range(cfg['scenario_days']+1)]
     snapshots={}
+    coin_days=set(coin_days or ())
+    daily={}
     for _ in range(cfg['scenario_paths']):
         values={c:holdings[c]['units']*prices[c][date] for c in coins}
         distributions[0].append(sum(values.values()))
@@ -299,6 +308,9 @@ def scenarios(prices,date,holdings,cfg,coin_summaries=False):
                 if coin_summaries and ((future.month,future.day)==(12,31) or day==cfg['scenario_days']):
                     for coin in coins:
                         snapshots.setdefault((str(future),coin),[]).append(values[coin]/holdings[coin]['units'])
+                if day in coin_days:
+                    for coin in coins:
+                        daily.setdefault((day,coin),[]).append(values[coin]/holdings[coin]['units'])
     aggregate=[{'day':i,'date':(date+dt.timedelta(days=i)).isoformat(),
              'p05':percentile(v,.05),'median':percentile(v,.5),'p95':percentile(v,.95)}
             for i,v in enumerate(distributions)]
@@ -307,6 +319,12 @@ def scenarios(prices,date,holdings,cfg,coin_summaries=False):
                   'price_median_usd':percentile(v,.5),'price_p95_usd':percentile(v,.95),
                   'method':'historical_block_bootstrap_not_calibrated_prediction'}
                  for (date,coin),v in sorted(snapshots.items())]
+        if coin_days:
+            by_coin={}
+            for (day,coin),v in sorted(daily.items()):
+                by_coin.setdefault(coin,[]).append({'day':day,'date':(date+dt.timedelta(days=day)).isoformat(),
+                    'p05':percentile(v,.05),'median':percentile(v,.5),'p95':percentile(v,.95)})
+            return aggregate,summary,by_coin
         return aggregate,summary
     return aggregate
 
@@ -396,14 +414,20 @@ def run(args):
     long_end=dt.date.fromisoformat(cfg.get('long_term_end','2030-12-31'))
     if long_end<=date:
         raise ValueError('long_term_end must be after the input valuation date')
-    long_paths,coin_yearends=scenarios(prices,date,holdings,{**cfg,'scenario_days':(long_end-date).days},coin_summaries=True)
+    total_days=(long_end-date).days
+    forecast_days=sorted({d for d in [*range(1,31),*range(7,total_days,7),365,730,1095,total_days] if 1<=d<=total_days})
+    long_paths,coin_yearends,coin_forecasts=scenarios(prices,date,holdings,{**cfg,'scenario_days':total_days},coin_summaries=True,coin_days=forecast_days)
+    write_csv(out/'coin_price_forecasts.csv',[{'coin':c,**row} for c,rows in sorted(coin_forecasts.items()) for row in rows])
     write_csv(out/'coin_price_scenarios_yearends.csv',coin_yearends)
     write_csv(out/'portfolio_scenarios_2030.csv',long_paths)
     chart_svg(out/'portfolio_scenarios_2030.svg',long_paths,['p05','median','p95'])
+    market_path=data/'market.json'
+    market=json.loads(market_path.read_text(encoding='utf-8')) if market_path.exists() else {}
+    volumes={c:read_volumes(data/(c+'.csv')) for c in prices}
     import charts
     charts.report(prices,gold,m2,holdings,all_backtests,summaries,paths,long_paths,out,
                   synthetic=getattr(args,'synthetic_test_data',False),coin_yearends=coin_yearends,
-                  portfolio_label=portfolio_label)
+                  portfolio_label=portfolio_label,market=market,volumes=volumes,coin_forecasts=coin_forecasts)
     forecast=sum(holdings[r['coin']]['units']*r['forecast_price'] for r in next_day)
     (out/'portfolio_next_day.json').write_text(json.dumps({'valuation_date':str(date),
         'current_usd':actual_budget,'forecast_usd':forecast,
