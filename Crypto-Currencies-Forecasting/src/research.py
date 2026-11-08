@@ -424,7 +424,7 @@ def run(args):
     market_path=data/'market.json'
     market=json.loads(market_path.read_text(encoding='utf-8')) if market_path.exists() else {}
     volumes={c:read_volumes(data/(c+'.csv')) for c in prices}
-    import charts
+    from src import charts
     charts.report(prices,gold,m2,holdings,all_backtests,summaries,paths,long_paths,out,
                   synthetic=getattr(args,'synthetic_test_data',False),coin_yearends=coin_yearends,
                   portfolio_label=portfolio_label,market=market,volumes=volumes,coin_forecasts=coin_forecasts,coingecko_ids=cfg.get('coingecko_ids'))
@@ -442,9 +442,9 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('--config',default='config.json')
+    parser.add_argument('--config',default='config/config.json')
     parser.add_argument('--data',default='data')
-    parser.add_argument('--events',default='events.csv')
+    parser.add_argument('--events',default='data/events.csv')
     parser.add_argument('--output',default='results')
     parser.add_argument('--exploratory-macro',action='store_true')
     parser.add_argument('--synthetic-test-data',action='store_true',help='Label reports from software fixtures; never use as market evidence')

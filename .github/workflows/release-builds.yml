@@ -67,10 +67,13 @@ jobs:
         run: python -m pip install -r requirements.txt pyinstaller "${{ matrix.window }}"
 
       - name: Build
+        env:
+          CONFIG_DATA: ${{ env.APP == 'Crypto-Currencies-Forecasting' && 'config/config.json:config' || 'config.json:.' }}
+          EVENTS_DATA: ${{ env.APP == 'Crypto-Currencies-Forecasting' && 'data/events.csv:data' || 'events.csv:.' }}
         run: >
           python -m PyInstaller --noconfirm ${{ matrix.mode }}
           --name "$APP"
-          --add-data "config.json:." --add-data "events.csv:."
+          --add-data "$CONFIG_DATA" --add-data "$EVENTS_DATA"
           --collect-all curl_cffi --collect-all yfinance --collect-data certifi
           ${{ matrix.extra }}
           app.py

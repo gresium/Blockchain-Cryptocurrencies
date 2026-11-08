@@ -9,7 +9,7 @@ python -m unittest -v
 Ran 13 tests
 OK
 
-python -m py_compile research.py charts.py download_data.py test_research.py
+python -m py_compile src/research.py src/charts.py src/download_data.py src/test_research.py
 Exit status: 0
 ```
 

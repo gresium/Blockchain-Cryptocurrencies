@@ -62,14 +62,14 @@ def market_cap(yf, ticker):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--config', default='config.json')
+    parser.add_argument('--config', default='config/config.json')
     parser.add_argument('--data', default='data')
     args = parser.parse_args()
     import yfinance as yf
     cfg = json.loads(Path(args.config).read_text())
     # 'auto' stops before today (UTC), keeping only completed daily closes.
     end = dt.datetime.now(dt.timezone.utc).date().isoformat() if cfg['end'] == 'auto' else cfg['end']
-    from research import validate_coins
+    from src.research import validate_coins
     validate_coins(cfg['coins'])
     out = Path(args.data)
     out.mkdir(parents=True, exist_ok=True)

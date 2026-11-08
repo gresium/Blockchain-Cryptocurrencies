@@ -3,7 +3,7 @@ import argparse
 import json
 import math
 from pathlib import Path
-from research import validate_coins
+from src.research import validate_coins
 
 
 def amount(prompt):
@@ -19,7 +19,7 @@ def amount(prompt):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--base-config',default='config.json')
+    parser.add_argument('--base-config',default='config/config.json')
     parser.add_argument('--name',default='my')
     args=parser.parse_args()
     if not args.name.isalnum():
@@ -62,8 +62,8 @@ def main():
     portfolio_path.write_text(json.dumps({'positions':positions},indent=2),encoding='utf-8')
     config_path.write_text(json.dumps(cfg,indent=2),encoding='utf-8')
     print('\nCreated',config_path,'and',portfolio_path)
-    print(f'Next: python download_data.py --config {config_path} --data data/{args.name}')
-    print(f'Then: python research.py --config {config_path} --data data/{args.name} --output results/{args.name}')
+    print(f'Next: python -m src.download_data --config {config_path} --data data/{args.name}')
+    print(f'Then: python -m src.research --config {config_path} --data data/{args.name} --output results/{args.name}')
     print('Keep profile and result files private if they contain real holdings.')
 
 

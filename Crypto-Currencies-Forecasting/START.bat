@@ -25,12 +25,12 @@ if %errorlevel% neq 0 goto failed
 echo  [########------------]  40%%  Dependencies ready
 
 echo                                Downloading market data...
-python download_data.py >"%LOG%" 2>&1
+python -m src.download_data >"%LOG%" 2>&1
 if %errorlevel% neq 0 goto failed
 echo  [############--------]  60%%  Market data downloaded
 
 echo                                Running the forecasts...
-python research.py >"%LOG%" 2>&1
+python -m src.research >"%LOG%" 2>&1
 if %errorlevel% neq 0 goto failed
 echo  [################----]  80%%  Forecasts complete
 

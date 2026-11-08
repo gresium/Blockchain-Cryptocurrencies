@@ -49,17 +49,17 @@ def logged(function):
 
 
 def download():
-    import download_data
-    sys.argv = ['download_data', '--config', str(BUNDLE / 'config.json'),
+    from src import download_data
+    sys.argv = ['download_data', '--config', str(BUNDLE / 'config' / 'config.json'),
                 '--data', str(WORK / 'data')]
     download_data.main()
 
 
 def forecast():
-    import research
+    from src import research
     research.run(argparse.Namespace(
-        config=str(BUNDLE / 'config.json'), data=str(WORK / 'data'),
-        events=str(BUNDLE / 'events.csv'), output=str(WORK / 'results'),
+        config=str(BUNDLE / 'config' / 'config.json'), data=str(WORK / 'data'),
+        events=str(BUNDLE / 'data' / 'events.csv'), output=str(WORK / 'results'),
         exploratory_macro=False, synthetic_test_data=False))
 
 
@@ -127,14 +127,15 @@ def run_in_browser():
 
 def check():
     """Confirm a build contains its code and data, without using the network."""
-    import charts, curl_cffi, download_data, pandas, research, webview, yfinance  # noqa: F401,E401
+    import curl_cffi, pandas, webview, yfinance  # noqa: F401,E401
+    from src import charts, download_data, research  # noqa: F401
     if sys.platform == 'win32':
         from webview.platforms import winforms  # noqa: F401
     elif sys.platform == 'darwin':
         from webview.platforms import cocoa  # noqa: F401
     else:
         from webview.platforms import qt  # noqa: F401
-    for name in ('config.json', 'events.csv'):
+    for name in ('config/config.json', 'data/events.csv'):
         (BUNDLE / name).read_text(encoding='utf-8')
 
 

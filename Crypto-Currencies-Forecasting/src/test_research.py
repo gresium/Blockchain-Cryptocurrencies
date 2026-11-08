@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import tempfile
 import unittest
-import research as r
+from src import research as r
 
 
 def fixture(days=500, scale=100):
@@ -122,7 +122,7 @@ class ResearchTests(unittest.TestCase):
                     self.assertEqual(actual['portfolio'],'User-supplied positions')
 
     def test_technical_range_excludes_today_and_drawdown(self):
-        import charts
+        from src import charts
         p=fixture(250)
         last=max(p)
         p[last]=max(p.values())*2
