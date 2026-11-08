@@ -6,7 +6,7 @@ Downloads daily crypto prices and builds a local HTML report with model evaluati
 
 ## Download & Run
 
-1. Download **Source code (zip)** from the [latest release](https://github.com/gresium/Blockchain-Cryptocurrencies/releases/latest).
+1. Download [Crypto-Forecasting-App.zip](https://github.com/gresium/Blockchain-Cryptocurrencies/releases/latest/download/Crypto-Forecasting-App.zip).
 2. Unzip it and open the `Crypto-Forecasting-App` folder.
 3. Double-click `START.bat`.
 
