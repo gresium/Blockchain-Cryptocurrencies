@@ -11,9 +11,7 @@ Blockchain-Cryptocurrencies/
 ├── Blockchain-Analysis/          — on-chain analysis tools and links
 ├── Crypto-Currency-Development/  — how cryptocurrencies work and how to build one
 ├── Crypto-Forecasting-App/       — crypto research and portfolio forecasting toolkit
-├── Crypto-Guide/
-│   ├── crypto-intro-for-beginners.md
-│   └── crypto-self-custody-and-privacy.md
+├── Crypto-Guide/                 — beginner to advanced guides , self custody and much more 
 ├── .gitignore
 └── README.md
 ```
