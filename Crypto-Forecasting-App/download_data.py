@@ -16,17 +16,19 @@ def main():
     args = parser.parse_args()
     import yfinance as yf
     cfg = json.loads(Path(args.config).read_text())
+    # 'auto' stops before today (UTC), keeping only completed daily closes.
+    end = dt.datetime.now(dt.timezone.utc).date().isoformat() if cfg['end'] == 'auto' else cfg['end']
     from research import validate_coins
     validate_coins(cfg['coins'])
     out = Path(args.data)
     out.mkdir(parents=True, exist_ok=True)
     manifest = {'retrieved_utc': dt.datetime.now(dt.timezone.utc).isoformat(),
-                'requested_start': cfg['start'], 'end_exclusive': cfg['end'],
+                'requested_start': cfg['start'], 'end_exclusive': end,
                 'files': [], 'errors': [], 'm2_vintage': 'latest revised, not point-in-time'}
     for coin in cfg['coins'] + ['GOLD']:
         ticker = 'GLD' if coin == 'GOLD' else cfg.get('coin_tickers',{}).get(coin,coin+'-USD')
         try:
-            df = yf.download(ticker, start=cfg['start'], end=cfg['end'],
+            df = yf.download(ticker, start=cfg['start'], end=end,
                              auto_adjust=True, progress=False, threads=False,
                              multi_level_index=False, timeout=30)
             close = df['Close'].dropna()

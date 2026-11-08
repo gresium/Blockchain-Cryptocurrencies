@@ -1,7 +1,7 @@
 {
   "coins": ["BTC", "ETH", "BNB", "SOL", "XRP", "ADA", "AVAX", "LINK", "LTC", "XLM"],
-  "start": "2020-01-01",
-  "end": "2026-11-05",
+  "start": "2023-01-01",
+  "end": "auto",
   "train_min": 365,
   "test_days": 365,
   "refit_days": 30,

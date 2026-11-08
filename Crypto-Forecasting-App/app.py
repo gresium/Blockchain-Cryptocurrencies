@@ -1,14 +1,12 @@
-"""One-click entry point for the standalone Windows build.
+"""One-click entry point for the standalone Windows and macOS builds.
 
-Build from this folder with:
-    pyinstaller --noconfirm --onefile --console --name Crypto-Forecasting-App
-        --add-data "config.json;." --add-data "events.csv;."
-        --collect-all curl_cffi --collect-all yfinance --collect-data certifi app.py
+The build commands live in .github/workflows/release-builds.yml.
 """
 import argparse
 import contextlib
 import os
 from pathlib import Path
+import subprocess
 import sys
 import traceback
 
@@ -25,6 +23,13 @@ def progress(percent, message):
 
 def working(message):
     print(' ' * 31 + message, flush=True)
+
+
+def open_file(path):
+    if sys.platform == 'win32':
+        os.startfile(path)
+    else:
+        subprocess.run(['open', str(path)], check=False)
 
 
 def logged(function):
@@ -49,6 +54,13 @@ def forecast():
         exploratory_macro=False, synthetic_test_data=False))
 
 
+def check():
+    """Confirm a build contains its code and data, without using the network."""
+    import charts, curl_cffi, download_data, pandas, research, yfinance  # noqa: F401,E401
+    for name in ('config.json', 'events.csv'):
+        (BUNDLE / name).read_text(encoding='utf-8')
+
+
 def run():
     print()
     print(' ' + '=' * 50)
@@ -58,6 +70,10 @@ def run():
     print(' The first run can take a few minutes.')
     print(' Please keep this window open.')
     print()
+    if sys.platform == 'darwin' and sys.stdout is None:
+        subprocess.run(['osascript', '-e', 'display notification "Building your report. '
+                        'This can take a few minutes." with title "Crypto Forecasting App"'],
+                       check=False)
     WORK.mkdir(parents=True, exist_ok=True)
     progress(20, 'Ready')
     working('Downloading market data...')
@@ -73,29 +89,36 @@ def run():
     print()
     print(' Opening your report in the browser...')
     print(f' Saved at: {report}')
-    os.startfile(report)
+    open_file(report)
 
 
 def main():
+    if '--check' in sys.argv:
+        check()
+        return
     code = 0
     try:
         run()
     except (Exception, SystemExit) as exc:
         code = 1
+        details = str(exc) if isinstance(exc, SystemExit) else traceback.format_exc()
+        if sys.stdout is None:  # The macOS app has no console, so show the log instead.
+            with LOG.open('a', encoding='utf-8') as log:
+                log.write('\n' + details + '\n')
+            open_file(LOG)
+            sys.exit(code)
         print()
         print(' Something went wrong, so no report was opened. Details:')
         print()
         if LOG.exists():
             print(LOG.read_text(encoding='utf-8', errors='replace'))
-        if isinstance(exc, SystemExit):
-            print(exc)
-        else:
-            traceback.print_exc(file=sys.stdout)
+        print(details)
     print()
-    try:
-        input(' Press Enter to close this window...')
-    except EOFError:
-        pass
+    if sys.stdout is not None:
+        try:
+            input(' Press Enter to close this window...')
+        except EOFError:
+            pass
     sys.exit(code)
 
 
