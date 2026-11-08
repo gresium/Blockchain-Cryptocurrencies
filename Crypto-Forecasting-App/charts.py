@@ -55,6 +55,10 @@ th{color:var(--muted);font-weight:500;font-size:12px}th:first-child,td:first-chi
 .tile{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px}.tile span{display:block;color:var(--muted);font-size:12px}.tile strong{font-size:19px;font-weight:600;color:#fff}.tile small{display:block;color:var(--muted);font-size:12px}
 .tile strong.up,.up{color:var(--green)}.tile strong.down,.down{color:var(--red)}
 .pf-error{color:var(--red);min-height:1.5em;margin:0}
+#live-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;background:#000;border-bottom:1px solid var(--line);padding:8px 16px;font-size:12px}
+#live-items{display:flex;gap:18px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:thin}
+.live-item{display:inline-flex;gap:6px;align-items:baseline;white-space:nowrap;font-variant-numeric:tabular-nums}.live-item b{color:#fff;font-weight:600}.live-item small{color:var(--muted);font-size:11px}
+#live-stamp{color:var(--muted);white-space:nowrap}
 '''
 
 JS=r'''
@@ -181,6 +185,36 @@ function setup(box){
 function init(){document.querySelectorAll('.chart:not([data-ready])').forEach(function(box){if(!box.closest('[hidden]'))setup(box)})}
 document.getElementById('coin').addEventListener('change',function(){var c=this.value;document.querySelectorAll('.coin').forEach(function(s){s.hidden=s.dataset.coin!==c});init()});
 init();
+
+var live=book.live,liveItems=document.getElementById('live-items'),liveStamp=document.getElementById('live-stamp');
+var liveIds=live.order.map(function(c){return live.ids[c]}).filter(Boolean);
+function paintLive(data,stamp){
+  liveItems.textContent='';
+  live.order.forEach(function(c){
+    var d=data[c]||live.fallback[c],item=document.createElement('span'),name=document.createElement('b'),now=document.createElement('span');
+    item.className='live-item';name.textContent=c;now.textContent='$'+price(d.price);item.appendChild(name);item.appendChild(now);
+    if(typeof d.change==='number'){var ch=document.createElement('span');ch.className=d.change>0?'up':d.change<0?'down':'';ch.textContent=(d.change>0?'+':'')+d.change.toFixed(2)+'%';item.appendChild(ch)}
+    if(d.cap>0){var cap=document.createElement('small');cap.textContent='MC $'+big(d.cap);item.appendChild(cap)}
+    liveItems.appendChild(item)
+  });
+  liveStamp.textContent=stamp
+}
+function showDownloaded(){paintLive({},'Last close '+live.asOf)}
+function pollLive(){
+  if(!liveIds.length)return;
+  var control=new AbortController(),timer=setTimeout(function(){control.abort()},15000);
+  fetch('https://api.coingecko.com/api/v3/simple/price?ids='+liveIds.join(',')+'&vs_currencies=usd&include_24hr_change=true&include_market_cap=true',{signal:control.signal,cache:'no-store'})
+    .then(function(r){if(!r.ok)throw new Error('unavailable');return r.json()})
+    .then(function(json){
+      var data={},found=0;
+      live.order.forEach(function(c){var q=json[live.ids[c]];if(q&&q.usd>0){data[c]={price:q.usd,change:q.usd_24h_change,cap:q.usd_market_cap};found++}});
+      if(!found)throw new Error('empty');
+      paintLive(data,'Live '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))
+    })
+    .catch(showDownloaded)
+    .then(function(){clearTimeout(timer)})
+}
+showDownloaded();pollLive();setInterval(pollLive,60000);
 
 var pf=book.portfolio,KEY='crypto-report-positions-v1',positions=[],$=function(id){return document.getElementById(id)};
 function money(v,cur){return v===null?'n/a':(v<0?'-':'')+(cur==='CHF'?'CHF ':'$')+price(Math.abs(v))}
@@ -317,7 +351,7 @@ def portfolio_form(coin_names,usd_chf,as_of):
         '</tr></thead><tbody id="pf-body"></tbody></table></div></div></section>'
 
 
-def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthetic=False,coin_yearends=None,portfolio_label='Randomized example positions',market=None,volumes=None,coin_forecasts=None):
+def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthetic=False,coin_yearends=None,portfolio_label='Randomized example positions',market=None,volumes=None,coin_forecasts=None,coingecko_ids=None):
     out=Path(out)
     market=market or {}
     volumes=volumes or {}
@@ -471,9 +505,14 @@ def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthe
         'Positions are valued at the common historical input close, not guaranteed live executable prices. Weights are descriptive, not recommended allocations.')
     body+=panel('Terminology',table(['Term','Meaning'],TERMS,'terms'))
     note='SYNTHETIC TEST PREVIEW — no real historical performance' if synthetic else 'Research output — inspect provenance and data quality before interpretation'
-    payload=json.dumps({'charts':specs,'portfolio':{'prices':latest_close,'usdChf':usd_chf}},separators=(',',':')).replace('<','\\u003c')
+    def last_change(p):
+        days=sorted(p)
+        return (p[days[-1]]/p[days[-2]]-1)*100 if len(days)>1 else None
+    fallback={c:{'price':latest_close[c],'change':last_change(prices[c]),'cap':market_coins.get(c,{}).get('market_cap')} for c in coin_names}
+    live={'order':coin_names,'ids':coingecko_ids or {},'fallback':fallback,'asOf':as_of}
+    payload=json.dumps({'charts':specs,'portfolio':{'prices':latest_close,'usdChf':usd_chf},'live':live},separators=(',',':')).replace('<','\\u003c')
     doc='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crypto Research Charts</title><style>'+CSS+\
-        '</style><main><p class="brand">gresium / crypto portfolio research</p><h1>Market Structure &amp; Portfolio Scenarios</h1><div class="notice">'+esc(note)+\
+        '</style><div id="live-bar" aria-label="Live prices"><div id="live-items"></div><span id="live-stamp"></span></div><main><p class="brand">gresium / crypto portfolio research</p><h1>Market Structure &amp; Portfolio Scenarios</h1><div class="notice">'+esc(note)+\
         '</div><p>Dates reflect input files. Technical indicators summarize past closes; future paths are conditional historical-resampling scenarios.</p>'+body+\
         '</main><script type="application/json" id="report-data">'+payload+'</script><script>'+JS+'</script></html>'
     (out/'report.html').write_text(doc,encoding='utf-8')

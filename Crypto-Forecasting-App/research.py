@@ -427,7 +427,7 @@ def run(args):
     import charts
     charts.report(prices,gold,m2,holdings,all_backtests,summaries,paths,long_paths,out,
                   synthetic=getattr(args,'synthetic_test_data',False),coin_yearends=coin_yearends,
-                  portfolio_label=portfolio_label,market=market,volumes=volumes,coin_forecasts=coin_forecasts)
+                  portfolio_label=portfolio_label,market=market,volumes=volumes,coin_forecasts=coin_forecasts,coingecko_ids=cfg.get('coingecko_ids'))
     forecast=sum(holdings[r['coin']]['units']*r['forecast_price'] for r in next_day)
     (out/'portfolio_next_day.json').write_text(json.dumps({'valuation_date':str(date),
         'current_usd':actual_budget,'forecast_usd':forecast,

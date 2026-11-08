@@ -1,6 +1,7 @@
 {
-  "coins": ["BTC", "ETH", "BNB", "SOL", "XRP", "ADA", "AVAX", "DOGE", "SHIB", "DOT", "LINK", "TRX", "LTC", "XLM", "ZEC", "USDT", "USDC"],
+  "coins": ["BTC", "ETH", "BNB", "SOL", "XRP", "ADA", "AVAX", "DOGE", "SHIB", "DOT", "LINK", "TRX", "LTC", "XLM", "ZEC", "XMR", "USDT", "USDC"],
   "binance_close_pairs": {"SHIB": "SHIBUSDT"},
+  "coingecko_ids": {"BTC": "bitcoin", "ETH": "ethereum", "BNB": "binancecoin", "SOL": "solana", "XRP": "ripple", "ADA": "cardano", "AVAX": "avalanche-2", "DOGE": "dogecoin", "SHIB": "shiba-inu", "DOT": "polkadot", "LINK": "chainlink", "TRX": "tron", "LTC": "litecoin", "XLM": "stellar", "ZEC": "zcash", "XMR": "monero", "USDT": "tether", "USDC": "usd-coin"},
   "start": "2023-01-01",
   "end": "auto",
   "train_min": 365,
