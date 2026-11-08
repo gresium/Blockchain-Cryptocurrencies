@@ -4,7 +4,12 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      folder:
+        description: Folder to build
+        default: Crypto-Forecasting-App
 
+# Releases whose tag ends in -legacy build from Crypto-Currencies-Forecasting.
 permissions:
   contents: write
 
@@ -39,7 +44,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: Crypto-Forecasting-App
+        working-directory: ${{ inputs.folder || (endsWith(github.event.release.tag_name, '-legacy') && 'Crypto-Currencies-Forecasting' || 'Crypto-Forecasting-App') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -94,7 +99,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
-          path: Crypto-Forecasting-App/dist/${{ matrix.asset }}
+          path: ${{ inputs.folder || (endsWith(github.event.release.tag_name, '-legacy') && 'Crypto-Currencies-Forecasting' || 'Crypto-Forecasting-App') }}/dist/${{ matrix.asset }}
           if-no-files-found: error
 
       - name: Attach to the release
