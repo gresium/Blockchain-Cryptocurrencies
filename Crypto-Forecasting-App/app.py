@@ -1,9 +1,11 @@
-"""One-click entry point for the standalone Windows and macOS builds.
+"""Desktop entry point for the standalone Windows and macOS builds.
 
-The build commands live in .github/workflows/release-builds.yml.
+The build commands live in .github/workflows/release-builds.yml. PyWebView is
+installed there rather than in requirements.txt, because START.bat uses the browser.
 """
 import argparse
 import contextlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -11,18 +13,25 @@ import sys
 import traceback
 
 
+TITLE = 'Crypto Forecasting App'
 BUNDLE = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
 WORK = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'Crypto-Forecasting-App'
 LOG = WORK / 'last-run.log'
 
-
-def progress(percent, message):
-    filled = percent // 5
-    print(f" [{'#' * filled}{'-' * (20 - filled)}] {percent:3d}%  {message}", flush=True)
-
-
-def working(message):
-    print(' ' * 31 + message, flush=True)
+LOADING = r'''<!doctype html><html lang="en"><meta charset="utf-8"><title>Crypto Forecasting App</title><style>
+html{color-scheme:dark;scrollbar-color:#333 #000}html,body{height:100%;margin:0;background:#000;color:#d1d4dc;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
+#box{width:100%;max-width:520px}h1{color:#fff;font-size:26px;font-weight:600;margin:0 0 6px}p{color:#868993;margin:0 0 24px}
+#track{height:6px;background:#1c1c1c;border-radius:3px;overflow:hidden}#bar{height:100%;width:0;background:#2962ff;transition:width .4s ease}
+#status{display:flex;justify-content:space-between;margin-top:10px;font-variant-numeric:tabular-nums}
+#error{display:none;width:100%;max-width:900px}#error h1{font-size:20px}pre{background:#0d0d0d;border:1px solid #242424;border-radius:4px;color:#d1d4dc;max-height:60vh;overflow:auto;padding:12px;white-space:pre-wrap}
+</style><div id="box"><h1>Crypto Forecasting App</h1><p>The first run can take a few minutes.</p><div id="track"><div id="bar"></div></div>
+<div id="status"><span id="message">Starting...</span><span id="percent">0%</span></div></div>
+<div id="error"><h1>Something went wrong, so no report was created</h1><p>Check your internet connection, then reopen the app. Details:</p><pre id="details"></pre></div>
+<script>
+function setProgress(percent,message){document.getElementById('bar').style.width=percent+'%';document.getElementById('percent').textContent=percent+'%';document.getElementById('message').textContent=message}
+function showError(details){document.getElementById('box').style.display='none';document.getElementById('error').style.display='block';document.getElementById('details').textContent=details}
+</script></html>'''
 
 
 def open_file(path):
@@ -33,7 +42,7 @@ def open_file(path):
 
 
 def logged(function):
-    """Keep the console clean; a failure shows this log to the user."""
+    """Library output goes to a log, which a failure shows to the user."""
     with LOG.open('w', encoding='utf-8') as log:
         with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
             function()
@@ -54,72 +63,82 @@ def forecast():
         exploratory_macro=False, synthetic_test_data=False))
 
 
-def check():
-    """Confirm a build contains its code and data, without using the network."""
-    import charts, curl_cffi, download_data, pandas, research, yfinance  # noqa: F401,E401
-    for name in ('config.json', 'events.csv'):
-        (BUNDLE / name).read_text(encoding='utf-8')
-
-
-def run():
-    print()
-    print(' ' + '=' * 50)
-    print('   Welcome to Crypto Forecasting App')
-    print(' ' + '=' * 50)
-    print()
-    print(' The first run can take a few minutes.')
-    print(' Please keep this window open.')
-    print()
-    if sys.platform == 'darwin' and sys.stdout is None:
-        subprocess.run(['osascript', '-e', 'display notification "Building your report. '
-                        'This can take a few minutes." with title "Crypto Forecasting App"'],
-                       check=False)
+def build_report(progress):
     WORK.mkdir(parents=True, exist_ok=True)
-    progress(20, 'Ready')
-    working('Downloading market data...')
+    progress(20, 'Downloading market data...')
     logged(download)
-    progress(60, 'Market data downloaded')
-    working('Running the forecasts...')
+    progress(60, 'Running the forecasts...')
     logged(forecast)
-    progress(80, 'Forecasts complete')
+    progress(90, 'Preparing your report...')
     report = WORK / 'results' / 'report.html'
     if not report.exists():
         raise RuntimeError(f'The report was not created: {report}')
     progress(100, 'Report ready')
-    print()
-    print(' Opening your report in the browser...')
-    print(f' Saved at: {report}')
-    open_file(report)
+    return report
+
+
+def failure_details(exc):
+    log = LOG.read_text(encoding='utf-8', errors='replace') if LOG.exists() else ''
+    reason = str(exc) if isinstance(exc, SystemExit) else traceback.format_exc()
+    return f'{reason}\n\n{log}'.strip()
+
+
+def load_in_window(window):
+    def progress(percent, message):
+        window.evaluate_js(f'setProgress({percent},{json.dumps(message)})')
+    try:
+        report = build_report(progress)
+    except (Exception, SystemExit) as exc:
+        window.evaluate_js(f'showError({json.dumps(failure_details(exc))})')
+        return
+    window.load_url(report.as_uri())
+
+
+def run_in_window():
+    import webview
+    WORK.mkdir(parents=True, exist_ok=True)
+    window = webview.create_window(TITLE, html=LOADING, width=1400, height=900, min_size=(900, 600),
+                                   maximized=True, background_color='#000000')
+    # private_mode=False keeps the portfolio positions saved between launches.
+    webview.start(load_in_window, (window,), private_mode=False, storage_path=str(WORK / 'webview'))
+    os._exit(0)  # Closing the window must also stop a download that is still running.
+
+
+def run_in_browser():
+    """Used only on computers that cannot show the native window."""
+    try:
+        open_file(build_report(lambda percent, message: None))
+    except (Exception, SystemExit) as exc:
+        WORK.mkdir(parents=True, exist_ok=True)
+        LOG.write_text(failure_details(exc), encoding='utf-8')
+        open_file(LOG)
+        sys.exit(1)
+
+
+def check():
+    """Confirm a build contains its code and data, without using the network."""
+    import charts, curl_cffi, download_data, pandas, research, webview, yfinance  # noqa: F401,E401
+    if sys.platform == 'win32':
+        from webview.platforms import winforms  # noqa: F401
+    elif sys.platform == 'darwin':
+        from webview.platforms import cocoa  # noqa: F401
+    for name in ('config.json', 'events.csv'):
+        (BUNDLE / name).read_text(encoding='utf-8')
 
 
 def main():
     if '--check' in sys.argv:
-        check()
-        return
-    code = 0
-    try:
-        run()
-    except (Exception, SystemExit) as exc:
-        code = 1
-        details = str(exc) if isinstance(exc, SystemExit) else traceback.format_exc()
-        if sys.stdout is None:  # The macOS app has no console, so show the log instead.
-            with LOG.open('a', encoding='utf-8') as log:
-                log.write('\n' + details + '\n')
-            open_file(LOG)
-            sys.exit(code)
-        print()
-        print(' Something went wrong, so no report was opened. Details:')
-        print()
-        if LOG.exists():
-            print(LOG.read_text(encoding='utf-8', errors='replace'))
-        print(details)
-    print()
-    if sys.stdout is not None:
         try:
-            input(' Press Enter to close this window...')
-        except EOFError:
-            pass
-    sys.exit(code)
+            check()
+        except BaseException:  # A windowed build must exit, not show a blocking error dialog.
+            WORK.mkdir(parents=True, exist_ok=True)
+            LOG.write_text(traceback.format_exc(), encoding='utf-8')
+            sys.exit(1)
+        return
+    try:
+        run_in_window()
+    except Exception:
+        run_in_browser()
 
 
 if __name__ == '__main__':

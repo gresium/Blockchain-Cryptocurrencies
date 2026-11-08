@@ -25,7 +25,7 @@ TERMS=[
 
 CSS=r'''
 :root{--bg:#000;--panel:#000;--line:#242424;--text:#d1d4dc;--muted:#868993;--blue:#2962ff;--green:#22ab94;--red:#f23645}
-*{box-sizing:border-box}[hidden]{display:none!important}
+html{color-scheme:dark;scrollbar-color:#333 #000}*{box-sizing:border-box}[hidden]{display:none!important}
 body{background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Trebuchet MS",Roboto,Ubuntu,sans-serif;margin:0}
 main{max-width:1280px;margin:auto;padding:24px 16px}
 h1{font-size:26px;font-weight:600;margin:0 0 12px;color:#fff}h2{font-size:16px;font-weight:600;margin:0 0 6px;color:#fff}
@@ -338,7 +338,7 @@ def portfolio_form(coin_names,usd_chf,as_of):
     chf_option='<option>CHF</option>' if usd_chf else ''
     rate=f' 1 USD = {usd_chf:.4f} CHF.' if usd_chf else ' The CHF rate could not be downloaded, so CHF values are unavailable.'
     return '<section class="panel" id="portfolio"><h2>My portfolio</h2>'\
-        f'<p>Valued at the daily close of {esc(as_of)}, not a live price.{esc(rate)} Your positions stay in this browser and are never uploaded.</p>'\
+        f'<p>Valued at the daily close of {esc(as_of)}, not a live price.{esc(rate)} Your positions stay on this computer and are never uploaded.</p>'\
         '<form class="pf-form" id="pf-form" novalidate>'\
         f'<label>Coin<select id="pf-coin">{options}</select></label>'\
         '<label>Amount held<input id="pf-amount" type="number" min="0" step="any" inputmode="decimal" placeholder="0.5"></label>'\
@@ -511,7 +511,7 @@ def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthe
     fallback={c:{'price':latest_close[c],'change':last_change(prices[c]),'cap':market_coins.get(c,{}).get('market_cap')} for c in coin_names}
     live={'order':coin_names,'ids':coingecko_ids or {},'fallback':fallback,'asOf':as_of}
     payload=json.dumps({'charts':specs,'portfolio':{'prices':latest_close,'usdChf':usd_chf},'live':live},separators=(',',':')).replace('<','\\u003c')
-    doc='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crypto Research Charts</title><style>'+CSS+\
+    doc='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crypto Forecasting App</title><style>'+CSS+\
         '</style><div id="live-bar" aria-label="Live prices"><div id="live-items"></div><span id="live-stamp"></span></div><main><p class="brand">gresium / crypto portfolio research</p><h1>Market Structure &amp; Portfolio Scenarios</h1><div class="notice">'+esc(note)+\
         '</div><p>Dates reflect input files. Technical indicators summarize past closes; future paths are conditional historical-resampling scenarios.</p>'+body+\
         '</main><script type="application/json" id="report-data">'+payload+'</script><script>'+JS+'</script></html>'
