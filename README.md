@@ -25,10 +25,7 @@ Tools and resources for analysing blockchain data, tracking on-chain activity, a
 
 ## Crypto Guide
 
-Two guides aimed at beginners:
-
-- `crypto-intro-for-beginners.md` — an introduction to cryptocurrencies, how they work, and how to get started safely.
-- `crypto-self-custody-and-privacy.md` — how to take control of your own funds, avoid custodial risks, and protect your privacy when using crypto.
+A collection of guides covering crypto from beginner to advanced. Topics range from understanding how cryptocurrencies work and how to get started, all the way to advanced self-custody methods, cold storage, hardware wallets, privacy techniques, avoiding custodial risks, and protecting your funds and identity when using crypto.
 
 ---
 
