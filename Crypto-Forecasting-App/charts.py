@@ -8,7 +8,8 @@ import statistics as st
 from pathlib import Path
 
 COLORS=['#2962ff','#089981','#f7a600','#b388ff','#f23645','#26c6da','#e6da79','#81c784','#ff80ab','#ff8a65']
-PRICE_STYLES={'close':'#2962ff','ma7':'#f7a600','ma30':'#b388ff','ma200':'#ff80ab','support':'#089981','resistance':'#f23645'}
+TRADING_COLORS={'close':'#26c6da','ma7':'#ffffff','ma30':'#ffeb3b','ma200':'#2979ff','support':'#22ab94','resistance':'#f23645',
+                'rsi':'#b388ff','up':'#22ab94','down':'#f23645','forecast':'#b388ff','band':'#7e57c2'}
 HORIZONS=[('1W',7),('1M',30),('1Y',365),('2Y',730),('3Y',1095)]
 TERMS=[
     ('Support','The lowest daily close of the prior 30 days. A level where price has recently stopped falling; it can break.'),
@@ -23,13 +24,13 @@ TERMS=[
 ]
 
 CSS=r'''
-:root{--bg:#131722;--panel:#1e222d;--line:#2a2e39;--text:#d1d4dc;--muted:#868993;--blue:#2962ff;--green:#22ab94;--red:#f23645}
+:root{--bg:#000;--panel:#000;--line:#242424;--text:#d1d4dc;--muted:#868993;--blue:#2962ff;--green:#22ab94;--red:#f23645}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Trebuchet MS",Roboto,Ubuntu,sans-serif;margin:0}
 main{max-width:1280px;margin:auto;padding:24px 16px}
 h1{font-size:26px;font-weight:600;margin:0 0 12px;color:#fff}h2{font-size:16px;font-weight:600;margin:0 0 6px;color:#fff}
 p{color:var(--muted);margin:6px 0 12px}.brand{margin:0 0 2px;font-size:12px}
-.notice{background:#2a2412;border:1px solid #4d4118;color:#f7c948;padding:10px 14px;border-radius:4px}
+.notice{background:#000;border:1px solid #4d4118;color:#f7c948;padding:10px 14px;border-radius:4px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:16px;margin:12px 0}
 .selector{display:flex;gap:10px;align-items:center;margin:20px 0 8px;font-weight:600;color:#fff}
 select,input{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:7px 9px;font:inherit;min-width:0}
@@ -42,9 +43,9 @@ th{color:var(--muted);font-weight:500;font-size:12px}th:first-child,td:first-chi
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}.legend i{display:inline-block;width:12px;height:2px;margin-right:5px;vertical-align:middle}
 .ranges{display:flex;gap:2px}.ranges button{background:none;border:0;border-radius:4px;color:var(--muted);cursor:pointer;font:inherit;font-size:12px;padding:4px 9px}
 .ranges button:hover{background:var(--line);color:var(--text)}.ranges button[aria-pressed=true]{background:rgba(41,98,255,.2);color:#6c93ff}
-.plot{position:relative}.plot svg{display:block;width:100%;height:auto}.plot text{fill:var(--muted);font-size:12px}
+.plot{position:relative}.plot svg{display:block;width:100%;height:auto}.plot text{fill:var(--muted);font-size:12px}.plot .halo{paint-order:stroke;stroke:#000;stroke-width:4px}
 .empty{height:220px;display:flex;align-items:center;justify-content:center}
-.tip{position:absolute;top:8px;background:#2a2e39;border:1px solid #434651;border-radius:4px;color:var(--text);font-size:12px;padding:6px 9px;pointer-events:none;white-space:nowrap;z-index:2}
+.tip{position:absolute;top:8px;background:#000;border:1px solid #444;border-radius:4px;color:var(--text);font-size:12px;padding:6px 9px;pointer-events:none;white-space:nowrap;z-index:2}
 .tip b{display:block;color:#fff;font-weight:500}
 .pf-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin:12px 0}
 .pf-form label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
@@ -60,13 +61,16 @@ JS=r'''
 (function(){
 var book=JSON.parse(document.getElementById('report-data').textContent);
 var RANGES=[['1W',7],['1M',30],['1Y',365],['2Y',730],['3Y',1095],['2030',0]];
-var LEFT=12,RIGHT=900,TOP=14,BOTTOM=318,WIDTH=1000,HEIGHT=352,NS='http://www.w3.org/2000/svg';
+var LEFT=12,RIGHT=900,TOP=14,BOTTOM=318,WIDTH=1000,HEIGHT=352,GRID='#1c1c1c',NS='http://www.w3.org/2000/svg';
 function iso(d){return new Date(d*864e5).toISOString().slice(0,10)}
 function price(v){var a=Math.abs(v);return v.toLocaleString('en-US',a>=1000?{maximumFractionDigits:0}:a>=1?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumSignificantDigits:4})}
 function big(v){var a=Math.abs(v);return a>=1e12?(v/1e12).toFixed(2)+'T':a>=1e9?(v/1e9).toFixed(2)+'B':a>=1e6?(v/1e6).toFixed(2)+'M':a>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0)}
-function label(v,f){return f==='pct'?(v*100).toFixed(1)+'%':f==='usd'?'$'+price(v):f==='big'?big(v):price(v)}
+function label(v,f,exact){return f==='pct'?(v*100).toFixed(1)+'%':exact?(f==='usd'?'$':'')+v.toFixed(4):f==='usd'?'$'+price(v):f==='big'?big(v):price(v)}
+function isExact(low,high){return high>=.1&&(high-low)/high<.02}
 function el(name,attrs,parent){var n=document.createElementNS(NS,name);for(var k in attrs)n.setAttribute(k,attrs[k]);if(parent)parent.appendChild(n);return n}
 function text(parent,x,y,value,anchor,fill){var t=el('text',{x:x,y:y,'text-anchor':anchor||'start'},parent);if(fill)t.style.fill=fill;t.textContent=value;return t}
+function halo(t){t.classList.add('halo');return t}
+function empty(plot){var e=document.createElement('p');e.className='empty';e.textContent='No data points in this time range.';plot.appendChild(e)}
 function visible(spec,days){
   var all=spec.series.reduce(function(m,s){return m.concat([s.points[0][0],s.points[s.points.length-1][0]])},[]);
   var low=Math.min.apply(null,all),high=Math.max.apply(null,all),start,end;
@@ -78,51 +82,101 @@ function visible(spec,days){
     return {s:s,pts:pts}
   }).filter(function(v){return v.pts.length})
 }
+function hover(plot,svg,first,last,path,X,lookup){
+  var cross=el('path',{stroke:'#787b86','stroke-dasharray':'3 3',visibility:'hidden'},svg),tip=document.createElement('div');
+  tip.className='tip';tip.hidden=true;plot.appendChild(tip);
+  function hide(){cross.setAttribute('visibility','hidden');tip.hidden=true}
+  svg.addEventListener('mousemove',function(ev){
+    var box=svg.getBoundingClientRect(),px=(ev.clientX-box.left)*WIDTH/box.width;
+    if(px<LEFT||px>RIGHT){hide();return}
+    var found=lookup(first+(px-LEFT)/(RIGHT-LEFT)*(last-first));
+    cross.setAttribute('d','M'+X(found.day)+' '+path);cross.setAttribute('visibility','visible');
+    tip.textContent='';var title=document.createElement('b');title.textContent=iso(found.day);tip.appendChild(title);
+    found.lines.forEach(function(l){var row=document.createElement('div');row.textContent=l[0];row.style.color=l[1];tip.appendChild(row)});
+    tip.hidden=false;var left=(ev.clientX-box.left)+14;if(left+tip.offsetWidth>box.width)left=ev.clientX-box.left-tip.offsetWidth-14;tip.style.left=left+'px'
+  });
+  svg.addEventListener('mouseleave',hide)
+}
 function draw(plot,spec,days){
   plot.textContent='';
   var view=visible(spec,days),stamps=[],values=[];
   view.forEach(function(v){v.pts.forEach(function(p){stamps.push(p[0]);values.push(p[1])})});
   var first=Math.min.apply(null,stamps),last=Math.max.apply(null,stamps);
-  if(!view.length||first===last){var e=document.createElement('p');e.className='empty';e.textContent='No data points in this time range.';plot.appendChild(e);return}
-  (spec.levels||[]).forEach(function(l){values.push(l[0])});
-  var low=Math.min.apply(null,values),high=Math.max.apply(null,values);
-  if(view.some(function(v){return v.s.bar}))low=0;
-  var pad=(high-low||Math.abs(high)||1)*.08;high+=pad;if(low!==0)low-=pad;
+  if(!view.length||first===last){empty(plot);return}
+  var low=Math.min.apply(null,values),high=Math.max.apply(null,values),pad=(high-low||Math.abs(high)||1)*.08,i;
+  high+=pad;low-=pad;var exact=isExact(low,high);
   function X(d){return LEFT+(RIGHT-LEFT)*(d-first)/(last-first)}
   function Y(v){return BOTTOM-(v-low)/(high-low)*(BOTTOM-TOP)}
-  var svg=el('svg',{viewBox:'0 0 '+WIDTH+' '+HEIGHT,role:'img'},plot),i;
-  for(i=0;i<5;i++){var v=low+(high-low)*i/4;el('path',{d:'M'+LEFT+' '+Y(v)+'H'+RIGHT,stroke:'#2a2e39'},svg);text(svg,RIGHT+8,Y(v)+4,label(v,spec.fmt))}
-  for(i=0;i<6;i++){var d=Math.round(first+(last-first)*i/5);el('path',{d:'M'+X(d)+' '+TOP+'V'+BOTTOM,stroke:'#2a2e39'},svg);text(svg,X(d),BOTTOM+20,iso(d),i===0?'start':i===5?'end':'middle')}
-  (spec.levels||[]).forEach(function(l){el('path',{d:'M'+LEFT+' '+Y(l[0])+'H'+RIGHT,stroke:'#868993','stroke-dasharray':'4 4'},svg);text(svg,LEFT+6,Y(l[0])-5,l[1])});
+  var svg=el('svg',{viewBox:'0 0 '+WIDTH+' '+HEIGHT,role:'img'},plot);
+  for(i=0;i<5;i++){var v=low+(high-low)*i/4;el('path',{d:'M'+LEFT+' '+Y(v)+'H'+RIGHT,stroke:GRID},svg);text(svg,RIGHT+8,Y(v)+4,label(v,spec.fmt,exact))}
+  for(i=0;i<6;i++){var d=Math.round(first+(last-first)*i/5);el('path',{d:'M'+X(d)+' '+TOP+'V'+BOTTOM,stroke:GRID},svg);text(svg,X(d),BOTTOM+20,iso(d),i===0?'start':i===5?'end':'middle')}
   view.forEach(function(v){
-    if(v.s.bar){var w=Math.max(1,(RIGHT-LEFT)/v.pts.length*.7);v.pts.forEach(function(p){el('rect',{x:X(p[0])-w/2,y:Y(p[1]),width:w,height:Math.max(0,BOTTOM-Y(p[1])),fill:v.s.color,opacity:.75},svg)});return}
     var a={fill:'none',stroke:v.s.color,'stroke-width':v.s.dash?1.3:1.7,'stroke-linejoin':'round',points:v.pts.map(function(p){return X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)}).join(' ')};
     if(v.s.dash)a['stroke-dasharray']='5 4';el('polyline',a,svg)
   });
   var head=view[0],tail=head.pts[head.pts.length-1],tagY=Y(tail[1]);
-  el('rect',{x:RIGHT+2,y:tagY-10,width:92,height:20,rx:2,fill:head.s.color},svg);text(svg,RIGHT+8,tagY+4,label(tail[1],spec.fmt),'start','#fff');
-  var cross=el('path',{stroke:'#787b86','stroke-dasharray':'3 3',visibility:'hidden'},svg),tip=document.createElement('div');
-  tip.className='tip';tip.hidden=true;plot.appendChild(tip);
-  svg.addEventListener('mousemove',function(ev){
-    var box=svg.getBoundingClientRect(),px=(ev.clientX-box.left)*WIDTH/box.width;
-    if(px<LEFT||px>RIGHT){cross.setAttribute('visibility','hidden');tip.hidden=true;return}
-    var day=first+(px-LEFT)/(RIGHT-LEFT)*(last-first);
+  el('rect',{x:RIGHT+2,y:tagY-10,width:92,height:20,rx:2,fill:head.s.color},svg);text(svg,RIGHT+8,tagY+4,label(tail[1],spec.fmt,exact),'start','#fff');
+  hover(plot,svg,first,last,TOP+'V'+BOTTOM,X,function(day){
     function near(pts){return pts.reduce(function(b,p){return Math.abs(p[0]-day)<Math.abs(b[0]-day)?p:b})}
-    var anchor=near(view.reduce(function(b,v){return v.pts.length>b.length?v.pts:b},[]));
-    cross.setAttribute('d','M'+X(anchor[0])+' '+TOP+'V'+BOTTOM);cross.setAttribute('visibility','visible');
-    tip.textContent='';var title=document.createElement('b');title.textContent=iso(anchor[0]);tip.appendChild(title);
-    view.forEach(function(v){var p=near(v.pts);if(Math.abs(p[0]-anchor[0])>Math.max(7,(last-first)/40))return;var row=document.createElement('div');row.textContent=v.s.name+': '+label(p[1],spec.fmt);row.style.color=v.s.color==='#2962ff'?'#6c93ff':v.s.color;tip.appendChild(row)});
-    tip.hidden=false;var left=(ev.clientX-box.left)+14;if(left+tip.offsetWidth>box.width)left=ev.clientX-box.left-tip.offsetWidth-14;tip.style.left=left+'px'
-  });
-  svg.addEventListener('mouseleave',function(){cross.setAttribute('visibility','hidden');tip.hidden=true})
+    var anchor=near(view.reduce(function(b,v){return v.pts.length>b.length?v.pts:b},[])),lines=[];
+    view.forEach(function(v){var p=near(v.pts);if(Math.abs(p[0]-anchor[0])<=Math.max(7,(last-first)/40))lines.push([v.s.name+': '+label(p[1],spec.fmt,exact),v.s.color==='#2962ff'?'#6c93ff':v.s.color])});
+    return {day:anchor[0],lines:lines}
+  })
+}
+function trading(plot,spec,days){
+  plot.textContent='';
+  var rows=spec.rows,origin=spec.origin,colors=spec.colors,start=days?origin-days:rows[0][0],future=days?[]:spec.forecast,shown=[],values=[],i;
+  for(i=0;i<rows.length;i++)if(rows[i][0]>=start&&rows[i][0]<=origin)shown.push(i);
+  if(shown.length<2){empty(plot);return}
+  var first=rows[shown[0]][0],last=future.length?future[future.length-1][0]:origin,P0=14,P1=318,R0=342,R1=422,V0=446,V1=526;
+  shown.forEach(function(j){for(var c=1;c<=4;c++)if(rows[j][c]!==null)values.push(rows[j][c])});
+  future.forEach(function(f){values.push(f[1],f[2],f[3])});
+  [spec.support,spec.resistance].forEach(function(v){if(v!==null)values.push(v)});
+  var low=Math.min.apply(null,values),high=Math.max.apply(null,values),pad=(high-low||Math.abs(high)||1)*.06;low-=pad;high+=pad;
+  var exact=isExact(low,high);
+  function X(d){return LEFT+(RIGHT-LEFT)*(d-first)/(last-first)}
+  function Y(v){return P1-(v-low)/(high-low)*(P1-P0)}
+  function R(v){return R1-v/100*(R1-R0)}
+  var svg=el('svg',{viewBox:'0 0 '+WIDTH+' 552',role:'img'},plot);
+  for(i=0;i<5;i++){var v=low+(high-low)*i/4;el('path',{d:'M'+LEFT+' '+Y(v)+'H'+RIGHT,stroke:GRID},svg);text(svg,RIGHT+8,Y(v)+4,label(v,'usd',exact))}
+  for(i=0;i<6;i++){var d=Math.round(first+(last-first)*i/5),x=X(d);el('path',{d:'M'+x+' '+P0+'V'+P1+'M'+x+' '+R0+'V'+R1+'M'+x+' '+V0+'V'+V1,stroke:GRID},svg);text(svg,x,V1+20,iso(d),i===0?'start':i===5?'end':'middle')}
+  [P1,R0,R1,V0,V1].forEach(function(y){el('path',{d:'M'+LEFT+' '+y+'H'+RIGHT,stroke:'#333'},svg)});
+  function line(c,color,w){var pts=[];shown.forEach(function(j){var val=rows[j][c];if(val!==null)pts.push(X(rows[j][0]).toFixed(1)+','+(c===5?R(val):Y(val)).toFixed(1))});if(pts.length)el('polyline',{fill:'none',stroke:color,'stroke-width':w,'stroke-linejoin':'round',points:pts.join(' ')},svg)}
+  function level(val,name,color){if(val===null)return;var y=Y(val);el('path',{d:'M'+LEFT+' '+y+'H'+RIGHT,stroke:color,'stroke-dasharray':'6 4','stroke-width':1.3},svg)}
+  function forecast(c,color){if(future.length)el('polyline',{fill:'none',stroke:color,'stroke-width':1.4,'stroke-dasharray':'5 4',points:future.map(function(f){return X(f[0]).toFixed(1)+','+Y(f[c]).toFixed(1)}).join(' ')},svg)}
+  level(spec.support,'Support',colors.support);level(spec.resistance,'Resistance',colors.resistance);
+  forecast(2,colors.band);forecast(3,colors.band);forecast(1,colors.forecast);
+  line(4,colors.ma200,1.4);line(3,colors.ma30,1.4);line(2,colors.ma7,1.2);line(1,colors.close,1.8);
+  [[spec.support,'Support',colors.support],[spec.resistance,'Resistance',colors.resistance]].forEach(function(l){if(l[0]!==null)halo(text(svg,RIGHT-6,Y(l[0])-5,l[1]+' '+label(l[0],'usd',exact),'end',l[2]))});
+  halo(text(svg,LEFT+6,P0+15,spec.info));
+  var tail=rows[shown[shown.length-1]],tagY=Y(tail[1]);
+  el('rect',{x:RIGHT+2,y:tagY-10,width:92,height:20,rx:2,fill:colors.close},svg);text(svg,RIGHT+8,tagY+4,label(tail[1],'usd',exact),'start','#000');
+  [[70,colors.resistance,'Overbought 70'],[30,colors.support,'Oversold 30']].forEach(function(l){var y=R(l[0]);el('path',{d:'M'+LEFT+' '+y+'H'+RIGHT,stroke:l[1],'stroke-width':1.1},svg);text(svg,RIGHT+8,y+4,String(l[0]))});
+  text(svg,RIGHT+8,R0+10,'100');text(svg,RIGHT+8,R1,'0');
+  line(5,colors.rsi,1.5);
+  [[70,colors.resistance,'Overbought 70'],[30,colors.support,'Oversold 30']].forEach(function(l){halo(text(svg,RIGHT-6,R(l[0])-4,l[2],'end',l[1]))});
+  halo(text(svg,LEFT+6,R0+14,'RSI (14)'+(tail[5]===null?'':'  '+tail[5].toFixed(1)),'start',colors.rsi));
+  var vmax=shown.reduce(function(m,j){return Math.max(m,rows[j][6]||0)},0),width=Math.max(1,(RIGHT-LEFT)/(last-first+1)*.7);
+  function barColor(j){return j===0||rows[j][1]>=rows[j-1][1]?colors.up:colors.down}
+  if(vmax>0){shown.forEach(function(j){var val=rows[j][6];if(val){var h=val/vmax*(V1-V0-6);el('rect',{x:X(rows[j][0])-width/2,y:V1-h,width:width,height:h,fill:barColor(j)},svg)}});text(svg,RIGHT+8,V0+10,big(vmax))}
+  halo(text(svg,LEFT+6,V0+14,'Volume'+(tail[6]===null?'':'  '+big(tail[6])),'start','#d1d4dc'));
+  function show(val,fmt){return val===null?'n/a':fmt(val)}
+  function usd(val){return label(val,'usd',exact)}
+  hover(plot,svg,first,last,P0+'V'+V1,X,function(day){
+    if(future.length&&day>origin){var f=future.reduce(function(b,p){return Math.abs(p[0]-day)<Math.abs(b[0]-day)?p:b});return {day:f[0],lines:[['Forecast median: '+usd(f[1]),colors.forecast],['Forecast P95: '+usd(f[3]),colors.band],['Forecast P05: '+usd(f[2]),colors.band]]}}
+    var best=shown[0];shown.forEach(function(j){if(Math.abs(rows[j][0]-day)<Math.abs(rows[best][0]-day))best=j});
+    var r=rows[best];
+    return {day:r[0],lines:[['Price: '+usd(r[1]),colors.close],['MA7: '+show(r[2],usd),colors.ma7],['MA30: '+show(r[3],usd),colors.ma30],['MA200: '+show(r[4],usd),colors.ma200],['RSI: '+show(r[5],function(x){return x.toFixed(1)}),colors.rsi],['Volume: '+show(r[6],big),barColor(best)]]}
+  })
 }
 function setup(box){
   var spec=book.charts[+box.dataset.chart],head=document.createElement('div'),legend=document.createElement('div'),bar=document.createElement('div'),plot=document.createElement('div');
   head.className='chart-head';legend.className='legend';bar.className='ranges';plot.className='plot';bar.setAttribute('role','group');bar.setAttribute('aria-label','Time range');
-  spec.series.forEach(function(s){var item=document.createElement('span'),mark=document.createElement('i');mark.style.background=s.color;item.appendChild(mark);item.appendChild(document.createTextNode(s.name));legend.appendChild(item)});
+  spec.series.forEach(function(s){var item=document.createElement('span'),mark=document.createElement('i');if(s.dash){mark.style.borderTop='2px dashed '+s.color;mark.style.height='0'}else{mark.style.background=s.color}item.appendChild(mark);item.appendChild(document.createTextNode(s.name));legend.appendChild(item)});
+  var paint=spec.kind==='trading'?trading:draw;
   RANGES.forEach(function(r){var b=document.createElement('button');b.type='button';b.textContent=r[0];b.setAttribute('aria-pressed',r[0]==='1Y');
-    b.addEventListener('click',function(){bar.querySelectorAll('button').forEach(function(o){o.setAttribute('aria-pressed',o===b)});draw(plot,spec,r[1])});bar.appendChild(b)});
-  head.appendChild(legend);head.appendChild(bar);box.appendChild(head);box.appendChild(plot);box.dataset.ready='1';draw(plot,spec,365)
+    b.addEventListener('click',function(){bar.querySelectorAll('button').forEach(function(o){o.setAttribute('aria-pressed',o===b)});paint(plot,spec,r[1])});bar.appendChild(b)});
+  head.appendChild(legend);head.appendChild(bar);box.appendChild(head);box.appendChild(plot);box.dataset.ready='1';paint(plot,spec,365)
 }
 function init(){document.querySelectorAll('.chart:not([data-ready])').forEach(function(box){if(!box.closest('[hidden]'))setup(box)})}
 document.getElementById('coin').addEventListener('change',function(){var c=this.value;document.querySelectorAll('.coin').forEach(function(s){s.hidden=s.dataset.coin!==c});init()});
@@ -174,7 +228,10 @@ def money(value):
     if value is None:
         return 'n/a'
     size=abs(value)
-    return f'${value:,.0f}' if size>=1000 else f'${value:,.2f}' if size>=1 else f'${value:.4g}'
+    if size==0:
+        return '$0'
+    # Fixed notation keeps very small prices such as SHIB readable.
+    return f'${value:,.0f}' if size>=1000 else f'${value:,.2f}' if size>=1 else f'${value:.{3-math.floor(math.log10(size))}f}'
 
 
 def big_money(value):
@@ -267,13 +324,13 @@ def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthe
     coin_forecasts=coin_forecasts or {}
     market_coins=market.get('coins',{})
     usd_chf=market.get('usd_chf')
-    coin_names=sorted(prices)
+    coin_names=list(prices)  # Keeps the order set in config.json.
     common=sorted(set.intersection(*(set(p) for p in prices.values())))
     if not common:
         raise ValueError('No common dates for chart comparison')
     specs=[]
 
-    def chart(series,fmt='num',mode='history',rebase=False,levels=None,origin=None):
+    def chart(series,fmt='num',mode='history',rebase=False,origin=None):
         # Each series is (name, [(ISO date, finite number), ...], optional style).
         clean=[]
         for index,item in enumerate(series):
@@ -281,11 +338,32 @@ def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthe
             points=[[day_number(d),float(f'{v:.6g}')] for d,v in item[1] if v is not None and math.isfinite(v)]
             if points:
                 clean.append({'name':item[0],'points':points,'color':style.get('color',COLORS[index%len(COLORS)]),
-                              'dash':style.get('dash',False),'bar':style.get('bar',False),'future':style.get('future',False)})
+                              'dash':style.get('dash',False)})
         if not clean:
             return '<p>No observations for this chart.</p>'
-        start=day_number(origin) if origin else max(s['points'][-1][0] for s in clean if not s['future'])
-        specs.append({'series':clean,'fmt':fmt,'mode':mode,'rebase':rebase,'levels':levels or [],'origin':start})
+        start=day_number(origin) if origin else max(s['points'][-1][0] for s in clean)
+        specs.append({'series':clean,'fmt':fmt,'mode':mode,'rebase':rebase,'origin':start})
+        return f'<div class="chart" data-chart="{len(specs)-1}"></div>'
+
+    def sig(value):
+        return None if value is None or not math.isfinite(value) else float(f'{value:.6g}')
+
+    def trading_chart(data,volume_points,forecast,info):
+        # One panel: price with overlays, then RSI, then volume, on a shared time axis.
+        rows=[[day_number(r['date']),sig(r['close']),sig(r['sma7']),sig(r['sma30']),sig(r['sma200']),sig(r['rsi14_wilder']),
+               sig(volume_points.get(dt.date.fromisoformat(r['date'])))] for r in data]
+        path=[]
+        if forecast:
+            path=[[rows[-1][0],rows[-1][1],rows[-1][1],rows[-1][1]]]+\
+                 [[day_number(r['date']),sig(r['median']),sig(r['p05']),sig(r['p95'])] for r in forecast]
+        c=TRADING_COLORS
+        legend=[('Close',c['close'],False),('MA7',c['ma7'],False),('MA30',c['ma30'],False),('MA200',c['ma200'],False),
+                ('Support',c['support'],True),('Resistance',c['resistance'],True)]
+        if forecast:
+            legend+=[('Forecast median',c['forecast'],True),('Forecast P05-P95',c['band'],True)]
+        specs.append({'kind':'trading','rows':rows,'forecast':path,'origin':rows[-1][0],'colors':c,'info':info,
+                      'support':sig(data[-1]['prior_30_close_support']),'resistance':sig(data[-1]['prior_30_close_resistance']),
+                      'series':[{'name':n,'color':color,'dash':dash} for n,color,dash in legend]})
         return f'<div class="chart" data-chart="{len(specs)-1}"></div>'
 
     latest_close={c:p[max(p)] for c,p in prices.items()}
@@ -308,7 +386,7 @@ def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthe
         body+=panel('Forecast — predicted price by time range',table(['Coin','Current price']+labels,rows),
             'Median of 200 scenarios that replay blocks of historical daily returns, shown with the change from the current price. Based on past behaviour, so strong past years pull these numbers up. It is not a reliable price target or financial advice.')
     body+='<label class="selector">Inspect coin <select id="coin">'+''.join(f'<option>{esc(c)}</option>' for c in coin_names)+'</select></label>'
-    for index,(coin,p) in enumerate(sorted(prices.items())):
+    for index,(coin,p) in enumerate(prices.items()):
         info=market_coins.get(coin,{})
         data=technicals(p,info.get('peak_before_start',0))
         with (out/(coin+'_technicals.csv')).open('w',newline='',encoding='utf-8') as f:
@@ -331,23 +409,14 @@ def report(prices,gold,m2,holdings,backtests,metrics,paths,long_paths,out,synthe
             ['Volatility (30-day, annualized)',stat('annualized_volatility_30d',percent)],
             ['Trend heuristic',latest['trend_label']],['Prior 30-close range',latest['range_status']]]),
             'Heuristic labels describe the chart; they are not validated buy/sell recommendations.')
-        fields=[('close','Close','close'),('sma7','MA7','ma7'),('sma30','MA30','ma30'),('sma200','MA200','ma200'),
-                ('prior_30_close_support','Support','support'),('prior_30_close_resistance','Resistance','resistance')]
-        series=[(label,[(row['date'],row[field]) for row in data],{'color':PRICE_STYLES[key]}) for field,label,key in fields]
         forecast=coin_forecasts.get(coin,[])
-        if forecast:
-            anchor=(latest['date'],latest['close'])
-            for label,field,color in [('Forecast median','median','#d1d4dc'),('Forecast P95','p95','#22ab94'),('Forecast P05','p05','#f23645')]:
-                series.append((label,[anchor]+[(row['date'],row[field]) for row in forecast],{'color':color,'dash':True,'future':True}))
-        body+=panel(coin+' — price, moving averages, support and resistance',chart(series,'usd'),
-            'Support and resistance are prior 30 daily close extremes, excluding today. They are not guaranteed reversal levels. The 2030 view adds the forecast range.')
-        if volume_points:
-            body+=panel(coin+' — volume',chart([('Volume',[(str(d),v) for d,v in sorted(volume_points.items())],{'bar':True,'color':'#2962ff'})],'big'))
-        for title,field,fmt,note,levels in [
-            ('Drawdown from all-time high','drawdown','pct','Distance of each close below the all-time high to date.',None),
-            ('Volatility (30-day, annualized)','annualized_volatility_30d','pct','Volatility uses a 365-day crypto annualization.',None),
-            ('RSI (14)','rsi14_wilder','num','RSI can remain extreme during a trend.',[[70,'Overbought 70'],[30,'Oversold 30']])]:
-            body+=panel(coin+' — '+title,chart([(title,[(row['date'],row[field]) for row in data])],fmt,levels=levels),note)
+        info=f'All-time high {money(ath)}  |  Drawdown {stat("drawdown",percent)}  |  Volatility {stat("annualized_volatility_30d",percent)}  |  Market cap {big_money(info.get("market_cap"))}'
+        body+=panel(coin+' — price, moving averages, support, resistance, RSI and volume',trading_chart(data,volume_points,forecast,info),
+            'Support and resistance are the lowest and highest of the prior 30 daily closes. They are not guaranteed reversal levels. The 2030 view adds the forecast range.')
+        for title,field,fmt,note in [
+            ('Drawdown from all-time high','drawdown','pct','Distance of each close below the all-time high to date.'),
+            ('Volatility (30-day, annualized)','annualized_volatility_30d','pct','Volatility uses a 365-day crypto annualization.')]:
+            body+=panel(coin+' — '+title,chart([(title,[(row['date'],row[field]) for row in data])],fmt),note)
         for label,results in backtests[coin].items():
             body+=panel(coin+' — '+label+' holdout returns',chart([
                 ('Actual',[(row['date'],row['actual_return']) for row in results]),

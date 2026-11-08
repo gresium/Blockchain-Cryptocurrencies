@@ -6,7 +6,35 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import ssl
 import urllib.request
+
+import certifi
+
+# The packaged macOS app has no system certificate path, so name the bundle.
+SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
+USER_AGENT = {'User-Agent': 'crypto-research/1.0'}
+
+
+def binance_closes(pair, end):
+    """Daily closes for coins whose Yahoo prices are rounded too coarsely."""
+    import pandas as pd
+    stop = int(dt.datetime.fromisoformat(end).replace(tzinfo=dt.timezone.utc).timestamp() * 1000) - 1
+    start, rows = 0, []
+    while True:
+        url = ('https://data-api.binance.vision/api/v3/klines'
+               f'?symbol={pair}&interval=1d&startTime={start}&endTime={stop}&limit=1000')
+        request = urllib.request.Request(url, headers=USER_AGENT)
+        with urllib.request.urlopen(request, timeout=30, context=SSL_CONTEXT) as response:
+            batch = json.load(response)
+        rows += batch
+        if len(batch) < 1000:
+            break
+        start = batch[-1][0] + 1
+    if not rows:
+        raise ValueError(f'No Binance observations for {pair}')
+    return pd.Series([float(row[4]) for row in rows],
+                     index=pd.to_datetime([row[0] for row in rows], unit='ms'))
 
 
 def market_cap(yf, ticker):
@@ -41,7 +69,8 @@ def main():
             df = yf.download(ticker, start='2010-01-01', end=end,
                              auto_adjust=True, progress=False, threads=False,
                              multi_level_index=False, timeout=30)
-            history = df['Close'].dropna()
+            pair = cfg.get('binance_close_pairs', {}).get(coin)
+            history = binance_closes(pair, end) if pair else df['Close'].dropna()
             close = history[history.index >= cfg['start']]
             if close.empty:
                 raise ValueError('No daily observations returned')
@@ -55,7 +84,8 @@ def main():
                     writer.writerow([date.date().isoformat(), float(value),
                                      traded if traded and traded == traded else ''])
             manifest['files'].append({'file': path.name, 'ticker': ticker,
-                'source': 'Yahoo Finance through yfinance', 'adjusted': True,
+                'source': f'Binance {pair} close; Yahoo Finance volume' if pair else 'Yahoo Finance through yfinance',
+                'adjusted': True,
                 'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
                 'rows': len(close)})
             if coin != 'GOLD':
@@ -68,8 +98,8 @@ def main():
             manifest['errors'].append({'asset': coin, 'error': str(exc)})
     try:
         url = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=M2SL'
-        request = urllib.request.Request(url, headers={'User-Agent': 'crypto-research/1.0'})
-        with urllib.request.urlopen(request, timeout=30) as response:
+        request = urllib.request.Request(url, headers=USER_AGENT)
+        with urllib.request.urlopen(request, timeout=30, context=SSL_CONTEXT) as response:
             raw = response.read().decode('utf-8-sig')
         rows = list(csv.DictReader(io.StringIO(raw)))
         if not rows or 'M2SL' not in rows[0]:

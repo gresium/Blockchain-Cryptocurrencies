@@ -1,5 +1,6 @@
 {
-  "coins": ["BTC", "ETH", "BNB", "SOL", "XRP", "ADA", "AVAX", "LINK", "LTC", "XLM"],
+  "coins": ["BTC", "ETH", "BNB", "SOL", "XRP", "ADA", "AVAX", "DOGE", "SHIB", "DOT", "LINK", "TRX", "LTC", "XLM", "ZEC", "USDT", "USDC"],
+  "binance_close_pairs": {"SHIB": "SHIBUSDT"},
   "start": "2023-01-01",
   "end": "auto",
   "train_min": 365,
