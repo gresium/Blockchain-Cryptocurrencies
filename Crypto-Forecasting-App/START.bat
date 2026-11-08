@@ -13,10 +13,26 @@ echo Installing dependencies...
 pip install -r requirements.txt --quiet
 
 echo.
+echo Downloading market data...
+python download_data.py
+if %errorlevel% neq 0 (
+    echo.
+    echo Download failed. No report was opened.
+    pause
+    exit /b 1
+)
+
+echo.
 echo Launching...
 python research.py
+if %errorlevel% neq 0 (
+    echo.
+    echo Research run failed. No report was opened.
+    pause
+    exit /b 1
+)
 
-if exist preview.html (
-    start preview.html
+if exist results\report.html (
+    start "" results\report.html
 )
 pause
