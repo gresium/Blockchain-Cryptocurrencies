@@ -64,6 +64,18 @@ def read_volumes(path):
                 for row in csv.DictReader(f) if row.get('volume')}
 
 
+def coin_names_default(cfg):
+    return cfg['coins'][:3]
+
+
+def read_candles(path):
+    # Files without candle columns still chart: each day becomes a flat candle at its close.
+    with Path(path).open(encoding='utf-8-sig', newline='') as f:
+        return [(row['date'],float(row.get('open') or row['close']),float(row.get('high') or row['close']),
+                 float(row.get('low') or row['close']),float(row['close']),float(row.get('volume') or 0))
+                for row in csv.DictReader(f)]
+
+
 def write_csv(path, rows):
     if not rows:
         return
@@ -424,10 +436,17 @@ def run(args):
     market_path=data/'market.json'
     market=json.loads(market_path.read_text(encoding='utf-8')) if market_path.exists() else {}
     volumes={c:read_volumes(data/(c+'.csv')) for c in prices}
+    chart_coins=[c for c in cfg.get('chart_coins') or cfg['coins'] if (data/(c+'.csv')).exists()]
+    candles={c:read_candles(data/(c+'.csv')) for c in chart_coins}
+    traditional={key:{**spec,'rows':read_candles(data/(key+'.csv'))} for key,spec in cfg.get('traditional_assets',{}).items()
+                 if (data/(key+'.csv')).exists()}
+    gecko=cfg.get('coingecko_ids',{})
+    live_ids={c:gecko[c] for c in [*cfg['coins'],*chart_coins] if c in gecko}
     import charts
     charts.report(prices,gold,m2,holdings,all_backtests,summaries,paths,long_paths,out,
                   synthetic=getattr(args,'synthetic_test_data',False),coin_yearends=coin_yearends,
-                  portfolio_label=portfolio_label,market=market,volumes=volumes,coin_forecasts=coin_forecasts,coingecko_ids=cfg.get('coingecko_ids'))
+                  portfolio_label=portfolio_label,market=market,volumes=volumes,coin_forecasts=coin_forecasts,live_ids=live_ids,candles=candles,traditional=traditional,
+                  chart_defaults=cfg.get('chart_defaults') or coin_names_default(cfg))
     forecast=sum(holdings[r['coin']]['units']*r['forecast_price'] for r in next_day)
     (out/'portfolio_next_day.json').write_text(json.dumps({'valuation_date':str(date),
         'current_usd':actual_budget,'forecast_usd':forecast,

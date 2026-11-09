@@ -84,7 +84,7 @@ def failure_details(exc):
 
 
 def allow_live_prices(window):
-    """Qt stops a local report from calling CoinGecko unless this is switched on."""
+    """Qt stops a local report from fetching live prices unless this is switched on."""
     if sys.platform.startswith('linux'):
         with contextlib.suppress(Exception):
             from qtpy.QtWebEngineWidgets import QWebEngineSettings

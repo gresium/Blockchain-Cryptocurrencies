@@ -158,6 +158,33 @@ class ResearchTests(unittest.TestCase):
         for symbols in ([],['BTC','BTC'],['../BTC'],['GOLD']):
             with self.assertRaises(ValueError): r.validate_coins(symbols)
 
+    def test_exchange_candle_columns_and_excluded_today(self):
+        import download_data as d
+        day=86400
+        end=dt.datetime(2024,1,3,tzinfo=dt.timezone.utc)
+        stop=int(end.timestamp())
+        # The exchange orders each row as time, open, close, high, low, base volume, quote volume.
+        rows=[[str(stop),'9','9','9','9','1','9'],[str(stop-day),'10','12','13','9','2','22'],[str(stop-2*day),'8','10','11','7','3','27']]
+        def fake(url,attempts=4):
+            lower=int(url.split('startAt=')[1].split('&')[0])
+            return json.dumps({'code':'200000','data':[row for row in rows if lower<=int(row[0])] if lower>0 else []})
+        original=d.fetch_text
+        d.fetch_text=fake
+        try:
+            frame=d.kucoin_candles('BTC-USDT','2024-01-03')
+        finally:
+            d.fetch_text=original
+        self.assertEqual(len(frame),2)
+        self.assertEqual(list(frame.iloc[-1][['open','high','low','close','volume']]),[10,13,9,12,22])
+
+    def test_headline_sentiment(self):
+        from download_data import headline_sentiment as s
+        self.assertEqual(s('Bitcoin rallies to a record high'),'bullish')
+        self.assertEqual(s('Bitcoin plunges as liquidations mount'),'bearish')
+        self.assertEqual(s('BTC reclaims $76K despite $430M outflows'),'bullish')
+        self.assertEqual(s('SEC delays the decision and bitcoin falls'),'important')
+        self.assertIsNone(s('Bitcoin Erases Election Rally'))
+
 
 if __name__=='__main__':
     unittest.main()
