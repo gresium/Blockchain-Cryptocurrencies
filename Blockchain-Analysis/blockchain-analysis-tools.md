@@ -333,3 +333,11 @@ A practical free/freemium workflow for tracing an address or incident:
 7. **Document** — Screenshot graphs, export tx hashes with timestamps, note block numbers; keep a chain of custody if it might go to law enforcement.
 
 > OPSEC: public explorers log your lookups. For sensitive investigations use Tor-friendly explorers (mempool.space, Blockstream) or self-host (Otterscan, BTC RPC Explorer, GraphSense).
+
+---
+
+<div align="center">
+
+**Author / Gresa Hisa**
+
+</div>

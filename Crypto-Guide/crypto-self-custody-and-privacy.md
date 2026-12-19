@@ -1214,3 +1214,11 @@ Section 9 explains why this isn't for real funds. If you want to learn with it:
 5. Note the first receive address. **Check it against a second wallet** (for example Sparrow on Testnet with the same seed, or a watch-only check) to confirm the derivation.
 6. Send only a **test amount**. Practise recovering it into a proper wallet (Section 28, Procedure G).
 7. When finished, move the funds out and wipe the app data.
+
+---
+
+<div align="center">
+
+**Author / Gresa Hisa**
+
+</div>

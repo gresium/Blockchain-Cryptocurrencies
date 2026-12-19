@@ -406,3 +406,11 @@ Both are the engine room: they're how a decentralized network stays secure and h
 - Understand **self-custody** (crypto-self-custody-and-privacy.md) before holding any meaningful amount.
 
 **The one thing to remember:** a blockchain proves a record wasn't changed. It does not prove the record is honest, that a coin has value, or that the person messaging you is real. Everything else follows from that.
+
+---
+
+<div align="center">
+
+**Author / Gresa Hisa**
+
+</div>
