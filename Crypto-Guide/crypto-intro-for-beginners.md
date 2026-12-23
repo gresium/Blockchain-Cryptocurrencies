@@ -411,6 +411,6 @@ Both are the engine room: they're how a decentralized network stays secure and h
 
 <div align="center">
 
-**Author / Gresa Hisa**
+**Author | Gresa Hisa**
 
 </div>

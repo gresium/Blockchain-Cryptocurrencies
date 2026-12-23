@@ -18,6 +18,6 @@ Nothing here is financial advice. Crypto is high risk and full of scams, so chec
 
 <div align="center">
 
-**Author / Gresa Hisa**
+**Author | Gresa Hisa**
 
 </div>

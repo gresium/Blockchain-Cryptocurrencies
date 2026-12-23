@@ -338,6 +338,6 @@ A practical free/freemium workflow for tracing an address or incident:
 
 <div align="center">
 
-**Author / Gresa Hisa**
+**Author | Gresa Hisa**
 
 </div>
